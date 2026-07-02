@@ -971,11 +971,47 @@ boost::dynamic_bitset<> Update(
   return L;
 }
 
+namespace {
+
+// Output iterator that folds each block produced by boost::to_block_range
+// directly into a hash seed, avoiding a temporary heap allocation per call.
+struct hash_block_sink {
+  using iterator_category = std::output_iterator_tag;
+  using value_type = void;
+  using difference_type = std::ptrdiff_t;
+  using pointer = void;
+  using reference = void;
+
+  size_t* seed;
+
+  hash_block_sink& operator=(boost::dynamic_bitset<>::block_type block) {
+    boost::hash_combine(*seed, block);
+    return *this;
+  }
+  hash_block_sink& operator*() { return *this; }
+  hash_block_sink& operator++() { return *this; }
+  hash_block_sink operator++(int) { return *this; }
+};
+
+// Hashes a dynamic_bitset by combining its underlying blocks plus the logical
+// size. Streaming blocks avoids the ~64-bit limit (and exceptions) of
+// to_ulong(), so RabinScott can determinize subsets over more than 64 states.
+struct BitsetHash {
+  size_t operator()(const boost::dynamic_bitset<>& bs) const {
+    size_t seed = 0;
+    boost::hash_combine(seed, bs.size());
+    boost::to_block_range(bs, hash_block_sink{&seed});
+    return seed;
+  }
+};
+
+}  // namespace
+
 std::unique_ptr<BuchiAutomaton> BuchiAutomaton::RabinScott(
     const TransitionMap& map) const {
   TransitionMap dfa_map;
 
-  std::unordered_map<unsigned long, size_type> hash;
+  std::unordered_map<boost::dynamic_bitset<>, size_type, BitsetHash> hash;
   boost::dynamic_bitset<> Q = initial_states;
   boost::dynamic_bitset<> N;
 
@@ -988,7 +1024,7 @@ std::unique_ptr<BuchiAutomaton> BuchiAutomaton::RabinScott(
   size_type N_index;
 
   // push the initial state onto the queue, list, and hash table
-  hash.insert({Q.to_ulong(), 0});
+  hash.insert({Q, 0});
   state_list.push_back(Q);
   queue.push(Q);
 
@@ -996,7 +1032,7 @@ std::unique_ptr<BuchiAutomaton> BuchiAutomaton::RabinScott(
     Q = queue.front();
     queue.pop();
 
-    auto itr = hash.find(Q.to_ulong());
+    auto itr = hash.find(Q);
     BOOST_ASSERT(itr != hash.end());
 
     size_type index = itr->second;
@@ -1012,7 +1048,7 @@ std::unique_ptr<BuchiAutomaton> BuchiAutomaton::RabinScott(
         if (num_empty == 0) {
           empty_index = state_list.size();
 
-          hash.insert(std::make_pair(N.to_ulong(), empty_index));
+          hash.insert(std::make_pair(N, empty_index));
           state_list.push_back(N);
 
           // The empty tree is an absorbing state with a self-loop under all
@@ -1034,7 +1070,7 @@ std::unique_ptr<BuchiAutomaton> BuchiAutomaton::RabinScott(
         continue;
       }
 
-      itr = hash.find(N.to_ulong());
+      itr = hash.find(N);
 
       // unique state
       // - add the bitset to the hash table of states
@@ -1050,7 +1086,7 @@ std::unique_ptr<BuchiAutomaton> BuchiAutomaton::RabinScott(
 
         dbg(OutputType::General, std::print("# Unique  {}  {}\n\n", N_index, N));
 
-        hash.insert(std::make_pair(N.to_ulong(), N_index));
+        hash.insert(std::make_pair(N, N_index));
       } else {
         // same as a previously computed tree
         // add the corresponding transition
