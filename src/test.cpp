@@ -545,8 +545,8 @@ BOOST_AUTO_TEST_CASE(InjectiveSurjectiveTrivialRules) {
 // impossible -- therefore no fixed point exists
 BOOST_AUTO_TEST_CASE(CycleOneMatchesFixedPoint) {
   std::map<int_type, bool> expected = {
-    {0, true},
-    {51, false},
+    {  0, true},
+    { 51, false},
     {204, true},
     {255, true},
   };
@@ -579,24 +579,25 @@ BOOST_AUTO_TEST_CASE(CycleOneMatchesFixedPoint) {
 //       * 105 is the complement of 150, and 154 is also two-to-one
 BOOST_AUTO_TEST_CASE(InDegreeOneAndTwo) {
   // rule -> {expected InDegree(rule, 1), expected InDegree(rule, 2)}
-  std::map<int_type, std::pair<bool, bool>> expected = {
-    {0,   {false, false}},
+  std::map<int_type, std::vector<bool>> expected = {
+    {  0, {false, false}},
     {255, {false, false}},
-    {204, {true,  false}},
-    {51,  {true,  false}},
-    {60,  {true,  false}},
-    {195, {true,  false}},
-    {240, {true,  false}},
+    {204, {true, false}},
+    { 51, {true, false}},
+    { 60, {true, false}},
+    {195, {true, false}},
+    {240, {true, false}},
     {170, {false, true}},
     {150, {false, true}},
-    {90,  {false, true}},
+    { 90, {false, true}},
     {105, {false, true}},
     {154, {false, true}},
   };
 
   for (auto [rule, result] : expected) {
-    BOOST_TEST(InDegree(rule, 1) == result.first, std::format("InDegree({}, 1)", rule));
-    BOOST_TEST(InDegree(rule, 2) == result.second, std::format("InDegree({}, 2)", rule));
+    for (auto k = 1; k <= 2; k++) {
+      BOOST_TEST(InDegree(rule, k) == result[k-1], std::format("InDegree({}, {})", rule, k));
+    }
   }
 }
 
@@ -626,24 +627,24 @@ BOOST_AUTO_TEST_CASE(InDegreeOneAndTwo) {
 BOOST_AUTO_TEST_CASE(InDegreeThree) {
   std::map<int_type, bool> expected = {
     // constant rules: only image has infinite in-degree
-    {0,   false},
+    {  0, false},
     {255, false},
     // bijective rules: in-degree 1 everywhere
     {204, false},
-    {51,  false},
-    {60,  false},
+    { 51, false},
+    { 60, false},
     {195, false},
     {240, false},
     // two-to-one rules: in-degree 2 everywhere
     {170, false},
-    {90,  false},
+    { 90, false},
     {150, false},
     {105, false},
     {154, false},
     // non-uniform rules with a configuration of in-degree exactly 3
-    {1,   true},
-    {2,   true},
-    {3,   true},
+    {  1, true},
+    {  2, true},
+    {  3, true},
   };
 
   for (auto [rule, result] : expected) {
@@ -673,27 +674,26 @@ BOOST_AUTO_TEST_CASE(InDegreeThree) {
 //         150 outputs left XOR centre XOR right, 105 is the complement of 150
 BOOST_AUTO_TEST_CASE(PredecessorUniformClasses) {
   // rule -> {Predecessor(rule, 1), Predecessor(rule, 2), Predecessor(rule, 3)}
-  std::map<int_type, std::tuple<bool, bool, bool>> expected = {
+  std::map<int_type, std::vector<bool>> expected = {
     // constant rules: their only image is the excluded all-0 / all-1 config
-    {0,   {false, false, false}},
+    {  0, {false, false, false}},
     {255, {false, false, false}},
     // bijective rules: in-degree 1 everywhere
     {204, {true, false, false}},
-    {51,  {true, false, false}},
-    {60,  {true, false, false}},
+    { 51, {true, false, false}},
+    { 60, {true, false, false}},
     {240, {true, false, false}},
     // two-to-one rules: in-degree 2 everywhere
-    {90,  {true, true, false}},
+    { 90, {true, true, false}},
     {170, {true, true, false}},
     {150, {true, true, false}},
     {105, {true, true, false}},
   };
 
   for (auto [rule, result] : expected) {
-    auto [p1, p2, p3] = result;
-    BOOST_TEST(Predecessor(rule, 1) == p1, std::format("Predecessor({}, 1)", rule));
-    BOOST_TEST(Predecessor(rule, 2) == p2, std::format("Predecessor({}, 2)", rule));
-    BOOST_TEST(Predecessor(rule, 3) == p3, std::format("Predecessor({}, 3)", rule));
+    for (auto k = 1; k <= 3; k++) {
+      BOOST_TEST(Predecessor(rule, k) == result[k-1], std::format("Predecessor({}, {})", rule, k));
+    }
   }
 }
 
@@ -706,10 +706,10 @@ BOOST_AUTO_TEST_CASE(PredecessorUniformClasses) {
 // likewise richly non-uniform. None of these images are the excluded all-0 /
 // all-1 configurations.
 BOOST_AUTO_TEST_CASE(PredecessorNonUniform) {
-  for (int_type rule : {1, 2, 3, 110}) {
-    BOOST_TEST(Predecessor(rule, 1) == true, std::format("Predecessor({}, 1)", rule));
-    BOOST_TEST(Predecessor(rule, 2) == true, std::format("Predecessor({}, 2)", rule));
-    BOOST_TEST(Predecessor(rule, 3) == true, std::format("Predecessor({}, 3)", rule));
+  for (auto rule : {1, 2, 3, 110}) {
+    for (auto k = 1; k <= 3; k++) {
+      BOOST_TEST(Predecessor(rule, k) == true, std::format("Predecessor({}, {})", rule, k));
+    }
   }
 }
 
