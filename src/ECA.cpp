@@ -25,6 +25,8 @@
 #define ECA_ALPHABET 4
 #define ECA_INITIAL  0
 
+namespace std {
+
 template <>
 struct std::formatter<omega::ShiftType> : std::formatter<std::string_view> {
   auto format(const omega::ShiftType& s, format_context& ctx) const {
@@ -37,6 +39,8 @@ struct std::formatter<omega::ShiftType> : std::formatter<std::string_view> {
     }
   }
 };
+
+} // namespace std
 
 namespace omega {
 

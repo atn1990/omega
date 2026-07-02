@@ -194,6 +194,8 @@ enum class NodeType {
 
 } // namespace omega
 
+namespace std {
+
 template <>
 struct std::formatter<boost::dynamic_bitset<>> : std::formatter<std::string_view> {
   auto format(const boost::dynamic_bitset<>& bs, format_context& ctx) const {
@@ -224,6 +226,8 @@ struct std::formatter<omega::NodeType> : std::formatter<std::string_view> {
     }
   }
 };
+
+} // namespace std
 
 // Verbosity level for debugging output.
 extern int verbose;
