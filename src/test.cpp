@@ -717,11 +717,11 @@ BOOST_AUTO_TEST_CASE(PredecessorNonUniform) {
 // Predecessor(rule, k) must imply Predecessor(rule, k-1). Check this monotonic
 // staircase across a spread of rules covering each in-degree class.
 BOOST_AUTO_TEST_CASE(PredecessorMonotoneInK) {
-  for (int_type rule : {0, 204, 90, 110}) {
-    for (int_type k = 2; k <= 3; k++) {
+  for (auto rule : {0, 204, 90, 110}) {
+    for (auto k = 2; k <= 3; k++) {
       if (Predecessor(rule, k)) {
-        BOOST_TEST(Predecessor(rule, k - 1) == true,
-                   std::format("Predecessor({}, {}) implies Predecessor({}, {})", rule, k, rule, k - 1));
+        BOOST_TEST(Predecessor(rule, k-1) == true,
+                   std::format("Predecessor({}, {}) implies Predecessor({}, {})", rule, k, rule, k-1));
       }
     }
   }

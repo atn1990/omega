@@ -44,14 +44,14 @@ void Automaton::Print(void) const {
       auto v = boost::target(*e_itr, graph);
       auto symbol = label[*e_itr];
 
-      if (verbose == std::to_underlying(OutputType::Outfile)) {
-        std::print("{:{}}  {:{}}  {:{}}", i, vertex_width, symbol, decimal_width, index[v], vertex_width);
-      } else {
+      if (verbose > std::to_underlying(OutputType::Outfile)) {
         std::print("  f({:{}}, {:0{}b}) = {:{}}\n", index[u], vertex_width, symbol, binary_width, index[v], vertex_width);
+      } else {
+        std::print("{:{}}  {:{}}  {:{}}\n", i, vertex_width, symbol, decimal_width, index[v], vertex_width);
       }
     }
 
-    std::print("\n");
+    dbg(OutputType::Outfile, std::print("\n"));
   }
 
   std::print("\n");

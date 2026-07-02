@@ -407,10 +407,10 @@ std::unique_ptr<BuchiAutomaton> Inequality(int_type k, int_pair pair) {
   return M;
 }
 
-// Construct a Büchi automaton to check if a specific track matches a forbidden pattern
+// Construct a Büchi automaton that accepts iff a specific track does not match a forbidden ω-word
 //   k: the number of tracks
 //   n: the index of the track to check against the pattern
-//   p: the forbidden pattern (any finite sequence of 0s and 1s, ending with a '*')
+//   p: the forbidden pattern (<0|1>+"*" where '*' repeats the last symbol forever)
 std::unique_ptr<BuchiAutomaton> Pattern(int_type k, int_type n, const std::string_view& p) {
   BOOST_ASSERT_MSG(p.length() >= 2, "Pattern 'p' must have at least two symbols");
   BOOST_ASSERT_MSG(std::count(p.begin(), p.end(), '*') == 1 && p.back() == '*', "Pattern 'p' must have exactly one '*' which must be the last character");
