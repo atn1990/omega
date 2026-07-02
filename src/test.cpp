@@ -13,6 +13,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -34,19 +35,28 @@ struct GlobalFixture {
     const std::string_view flag = "--verbose";
     const std::string_view flageq = "--verbose=";
     auto& suite = boost::unit_test::framework::master_test_suite();
-    for (int i = 1; i < suite.argc; ++i) {
+    for (auto i = 1; i < suite.argc; i++) {
       std::string arg = suite.argv[i];
       if (arg == flag) {
         if (i+1 < suite.argc) {
-          char* end;
-          verbose = std::strtol(suite.argv[i+1], &end, 10);
+          const char* value = suite.argv[++i];
+          char* end = nullptr;
+          const auto v = std::strtol(value, &end, 10);
+          if (end != value && *end == '\0') {
+            verbose = static_cast<int>(v);
+          }
         }
       } else if (arg.rfind(flageq, 0) == 0) {
-        char* end;
-        verbose = std::strtol(arg.c_str() + flageq.size(), &end, 10);
+        const char* value = arg.c_str() + flageq.size();
+        char* end = nullptr;
+        const auto v = std::strtol(value, &end, 10);
+        if (end != value && *end == '\0') {
+          verbose = static_cast<int>(v);
+        }
       }
     }
   }
+
   void teardown() {}
 };
 
