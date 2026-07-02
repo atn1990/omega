@@ -27,5 +27,6 @@ bool Cycle(int_type, int_type);
 bool Nilpotent(int_type, int_type);
 bool Shift(int_type, int_type, ShiftType);
 bool InDegree(int_type, int_type);
+bool Predecessor(int_type, int_type);
 
 } // namespace omega

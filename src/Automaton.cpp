@@ -38,20 +38,20 @@ void Automaton::Print(void) const {
   for (auto i = 0U; i < num_vertices; i++) {
     auto u = boost::vertex(i, graph);
 
-    dbg(OutputType::Outfile, std::print("{:{}} ({})\n", i, vertex_width, print_state(state[u])));
+    dbg(OutputType::Outfile, std::print("{:{}} ({})\n", i, vertex_width, state[u]));
 
     for (auto [e_itr, e_end] = boost::out_edges(u, graph); e_itr != e_end; ++e_itr) {
       auto v = boost::target(*e_itr, graph);
       auto symbol = label[*e_itr];
 
-      if (verbose == std::to_underlying(OutputType::Outfile)) {
-        std::print("{:{}}  {:{}}  {:{}}", i, vertex_width, symbol, decimal_width, index[v], vertex_width);
-      } else {
+      if (verbose > std::to_underlying(OutputType::Outfile)) {
         std::print("  f({:{}}, {:0{}b}) = {:{}}\n", index[u], vertex_width, symbol, binary_width, index[v], vertex_width);
+      } else {
+        std::print("{:{}}  {:{}}  {:{}}\n", i, vertex_width, symbol, decimal_width, index[v], vertex_width);
       }
     }
 
-    std::print("\n");
+    dbg(OutputType::Outfile, std::print("\n"));
   }
 
   std::print("\n");

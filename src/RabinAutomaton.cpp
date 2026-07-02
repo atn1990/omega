@@ -10,12 +10,16 @@
 
 #include <boost/graph/strong_components.hpp>
 
+namespace std {
+
 template <>
-struct std::formatter<omega::RabinPair> : std::formatter<std::string_view> {
-    auto format(const omega::RabinPair& p, format_context& ctx) const {
-        return std::format_to(ctx.out(), "L = {}\nR = {}\n", p.left, p.right);
-    }
+struct formatter<omega::RabinPair> : formatter<string_view> {
+  auto format(const omega::RabinPair& p, format_context& ctx) const {
+    return format_to(ctx.out(), "L = {}\nR = {}\n", p.left, p.right);
+  }
 };
+
+} // namespace std
 
 namespace omega {
 
@@ -398,8 +402,8 @@ bool RabinAutomaton::Universal() {
   };
 
   // Recursive Streett emptiness test on the set of active vertices.
-  std::function<bool(boost::dynamic_bitset<>)> non_empty =
-    [&](boost::dynamic_bitset<> active) -> bool {
+  std::function<bool(const boost::dynamic_bitset<>&)> non_empty =
+    [&](const boost::dynamic_bitset<>& active) -> bool {
     if (active.none()) {
       return false;
     }
@@ -492,9 +496,9 @@ void RabinAutomaton::Minimize() {
   for (auto j = 0UL; j < pairs.size(); j++, itr++) {
     for (auto i = 0UL; i < num_vertices; i++) {
       if (itr->left[i]) {
-        table[i].set(2 * j);
+        table[i].set(2*j);
       } else if (itr->right[i]) {
-        table[i].set(2 * j + 1);
+        table[i].set(2*j+1);
       }
     }
   }
@@ -550,7 +554,7 @@ void RabinAutomaton::Minimize() {
     dbg(OutputType::General, std::print("{:{}}:", "E", binary_digits(num_alphabet-1)));
 
     // equiv is the initial equivalence class at the start of the round
-    for (size_type i = 0; i < num_vertices; i++) {
+    for (auto i = 0UL; i < num_vertices; i++) {
       temp[i] = -1;
       prev[i] = equiv[i];
 
@@ -558,10 +562,10 @@ void RabinAutomaton::Minimize() {
     }
 
     auto width = binary_digits(num_alphabet-1);
-    for (size_type s = 0; s < num_alphabet; s++) {
+    for (auto s = 0UL; s < num_alphabet; s++) {
       dbg(OutputType::General, std::print("\n{:0{}b}:", s, width));
 
-      for (size_type i = 0; i < num_vertices; i++) {
+      for (auto i = 0UL; i < num_vertices; i++) {
         auto u = boost::vertex(i, graph);
 
         // Find all edges leaving the current vertex and check if any match
@@ -591,7 +595,7 @@ void RabinAutomaton::Minimize() {
       RabinTransitionMap map(num_vertices);
 
       equivalent = true;
-      for (size_type j = 0; j < num_vertices; j++) {
+      for (auto j = 0UL; j < num_vertices; j++) {
         auto itr = map.find({equiv[j], temp[j]});
 
         if (itr == map.end()) {
@@ -664,7 +668,7 @@ void RabinAutomaton::Minimize() {
     boost::dynamic_bitset<> L(states);
     boost::dynamic_bitset<> R(states);
 
-    for (std::size_t j = 0; j < num_vertices; j++) {
+    for (auto j = 0UL; j < num_vertices; j++) {
       if (equiv[j] == static_cast<int>(j)) {
         L.set(names[j], pair.left.test(j));
         R.set(names[j], pair.right.test(j));

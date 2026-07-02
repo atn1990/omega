@@ -150,10 +150,10 @@ void BuchiAutomaton::Print() const {
 
 // Helper function to update the internal variables of the Büchi automaton
 // after the underlying graph has been modified to ensure algorithms still
-// work correctly.
+// work correctly
 //
 // Uses the vertex_name property of the vertices to correctly keep track of
-// the initial and final states even if their id has changed.
+// the initial and final states even if their id has changed
 void BuchiAutomaton::Resize() {
   Automaton::Resize();
 
@@ -210,7 +210,7 @@ void BuchiAutomaton::Clean() {
 
   dbg(OutputType::Debug, std::print("Vertices Removed: {}\n\n", num_removed));
 
-  // The graph may have changed so update the state of the automaton.
+  // The graph may have changed so update the state of the automaton
   Resize();
 }
 
@@ -260,8 +260,6 @@ void BuchiAutomaton::Reachable() {
 
     Clean();
   }
-
-  dbg(OutputType::Debug, Print());
 }
 
 // Project away the most significant symbol from the edges of the underlying
@@ -973,13 +971,48 @@ boost::dynamic_bitset<> Update(
   return L;
 }
 
+namespace {
+
+// Output iterator that folds each block produced by boost::to_block_range
+// directly into a hash seed, avoiding a temporary heap allocation per call.
+struct hash_block_sink {
+  using iterator_category = std::output_iterator_tag;
+  using value_type = void;
+  using difference_type = std::ptrdiff_t;
+  using pointer = void;
+  using reference = void;
+
+  size_t* seed;
+
+  hash_block_sink& operator=(boost::dynamic_bitset<>::block_type block) {
+    boost::hash_combine(*seed, block);
+    return *this;
+  }
+  hash_block_sink& operator*() { return *this; }
+  hash_block_sink& operator++() { return *this; }
+  hash_block_sink operator++(int) { return *this; }
+};
+
+// Hashes a dynamic_bitset by combining its underlying blocks plus the logical
+// size. Streaming blocks avoids the ~64-bit limit (and exceptions) of
+// to_ulong(), so RabinScott can determinize subsets over more than 64 states.
+struct BitsetHash {
+  size_t operator()(const boost::dynamic_bitset<>& bs) const {
+    size_t seed = 0;
+    boost::hash_combine(seed, bs.size());
+    boost::to_block_range(bs, hash_block_sink{&seed});
+    return seed;
+  }
+};
+
+}  // namespace
+
 std::unique_ptr<BuchiAutomaton> BuchiAutomaton::RabinScott(
     const TransitionMap& map) const {
   TransitionMap dfa_map;
 
-  std::unordered_map<unsigned long, size_type> hash;
-  boost::dynamic_bitset<>& Q =
-    const_cast<boost::dynamic_bitset<>&>(initial_states);
+  std::unordered_map<boost::dynamic_bitset<>, size_type, BitsetHash> hash;
+  boost::dynamic_bitset<> Q = initial_states;
   boost::dynamic_bitset<> N;
 
   std::vector<boost::dynamic_bitset<>> state_list;
@@ -991,14 +1024,16 @@ std::unique_ptr<BuchiAutomaton> BuchiAutomaton::RabinScott(
   size_type N_index;
 
   // push the initial state onto the queue, list, and hash table
-  hash.insert({Q.to_ulong(), 0});
+  hash.insert({Q, 0});
   state_list.push_back(Q);
   queue.push(Q);
 
   while (!queue.empty()) {
     Q = queue.front();
+    queue.pop();
 
-    auto itr = hash.find(Q.to_ulong());
+    auto itr = hash.find(Q);
+    BOOST_ASSERT(itr != hash.end());
 
     size_type index = itr->second;
 
@@ -1013,7 +1048,7 @@ std::unique_ptr<BuchiAutomaton> BuchiAutomaton::RabinScott(
         if (num_empty == 0) {
           empty_index = state_list.size();
 
-          hash.insert(std::make_pair(N.to_ulong(), empty_index));
+          hash.insert(std::make_pair(N, empty_index));
           state_list.push_back(N);
 
           // The empty tree is an absorbing state with a self-loop under all
@@ -1032,11 +1067,10 @@ std::unique_ptr<BuchiAutomaton> BuchiAutomaton::RabinScott(
         dfa_map.insert({{index, i}, empty_index});
         num_empty++;
 
-        queue.pop();
         continue;
       }
 
-      itr = hash.find(N.to_ulong());
+      itr = hash.find(N);
 
       // unique state
       // - add the bitset to the hash table of states
@@ -1052,7 +1086,7 @@ std::unique_ptr<BuchiAutomaton> BuchiAutomaton::RabinScott(
 
         dbg(OutputType::General, std::print("# Unique  {}  {}\n\n", N_index, N));
 
-        hash.insert(std::make_pair(N.to_ulong(), N_index));
+        hash.insert(std::make_pair(N, N_index));
       } else {
         // same as a previously computed tree
         // add the corresponding transition
@@ -1060,8 +1094,6 @@ std::unique_ptr<BuchiAutomaton> BuchiAutomaton::RabinScott(
         dbg(OutputType::General, std::print("# Index  {}\n\n", itr->second));
       }
     }
-
-    queue.pop();
   }
 
   // double check # trees hashed is the same as # trees indexed
@@ -1305,16 +1337,15 @@ void BuchiAutomaton::Minimize() {
   dbg(OutputType::Quiet, Print());
 }
 
-// Given two Büchi automata, produce the interection automaton.
-// Uses a modified pebbling construction similar to intersection of DFAs.
+// Given two Büchi automata A and B, produce the intersection automaton C
+// Uses a modified pebbling construction similar to intersection of DFAs
 std::unique_ptr<BuchiAutomaton> Intersection(const BuchiAutomaton& A, const BuchiAutomaton& B) {
-  auto C = std::make_unique<BuchiAutomaton>(std::min(A.num_alphabet, B.num_alphabet));
+  BOOST_ASSERT_MSG(A.num_alphabet == B.num_alphabet, "Alphabets of A and B must be the same");
+
+  auto C = std::make_unique<BuchiAutomaton>(A.num_alphabet);
   const auto A_width = decimal_digits(A.num_vertices-1);
   const auto B_width = decimal_digits(B.num_vertices-1);
   const auto C_width = binary_digits(C->num_alphabet-1);
-
-  auto label_C = boost::get(boost::edge_name, C->graph);
-  auto state_C = boost::get(boost::vertex_name, C->graph);
 
   auto label_A = boost::get(boost::edge_name, A.graph);
   auto index_A = boost::get(boost::vertex_index, A.graph);
@@ -1322,7 +1353,10 @@ std::unique_ptr<BuchiAutomaton> Intersection(const BuchiAutomaton& A, const Buch
   auto label_B = boost::get(boost::edge_name, B.graph);
   auto index_B = boost::get(boost::vertex_index, B.graph);
 
-  // map: (i, j, component) -> vertex_descriptor
+  auto label_C = boost::get(boost::edge_name, C->graph);
+  auto type_C = boost::get(boost::vertex_name, C->graph);
+
+  // map: (state in A, state in B, component) -> vertex_descriptor in C
   std::unordered_map<std::tuple<int_type, int_type, NodeType>, graph_t::vertex_descriptor> map;
 
   std::queue<std::tuple<int_type, int_type, NodeType, graph_t::vertex_descriptor>> queue;
@@ -1331,19 +1365,18 @@ std::unique_ptr<BuchiAutomaton> Intersection(const BuchiAutomaton& A, const Buch
 
   for (auto i : dynamic_bitset_iterator(A.initial_states)) {
     for (auto j : dynamic_bitset_iterator(B.initial_states)) {
-      // Add a new vertex to the graph representing the state (i, j, NodeType::Initial).
+      // Add a new vertex to the graph representing the state (i, j, NodeType::Initial)
       auto u = boost::add_vertex(C->graph);
 
-      // Store (i, j, NodeType::Initial) -> u in the map.
+      // Store (i, j, NodeType::Initial) -> u in the map
       map.insert({{i, j, NodeType::Initial}, u});
 
-      // Fill in the graph as a BFS from the initial states.
+      // Fill in the graph as a BFS from the initial states
       queue.push({i, j, NodeType::Initial, u});
 
-      // The state (i, j, NodeType::Initial) is both initial and final.
-      state_C[u] = NodeType::Initial;
-
-      dbg(OutputType::Debug, std::print("({:{}}, {:{}}, {})\n", i, A_width, j, B_width, print_state(NodeType::Initial)));
+      // The state (i, j, NodeType::Initial) is both initial and final
+      type_C[u] = NodeType::Both;
+      dbg(OutputType::Debug, std::print("({:{}}, {:{}}, {})\n", i, A_width, j, B_width, type_C[u]));
     }
   }
 
@@ -1353,7 +1386,7 @@ std::unique_ptr<BuchiAutomaton> Intersection(const BuchiAutomaton& A, const Buch
     auto [idx_source_A, idx_source_B, component, u_C] = queue.front();
     queue.pop();
 
-    dbg(OutputType::Debug, std::print("({:{}}, {:{}}, {})\n", idx_source_A, A_width, idx_source_B, B_width, print_state(component)));
+    dbg(OutputType::Debug, std::print("({:{}}, {:{}}, {})\n", idx_source_A, A_width, idx_source_B, B_width, component));
 
     auto u_A = boost::vertex(idx_source_A, A.graph);
     auto u_B = boost::vertex(idx_source_B, B.graph);
@@ -1386,7 +1419,7 @@ std::unique_ptr<BuchiAutomaton> Intersection(const BuchiAutomaton& A, const Buch
         auto target_B = boost::target(*itr_B, B.graph);
         auto idx_target_B = index_B[target_B];
 
-        dbg(OutputType::Debug, std::print("  {:0{}b}  -->  ({:{}}, {:{}}, {})", symbol, C_width, idx_target_A, A_width, idx_target_B, B_width, print_state(component)));
+        dbg(OutputType::Debug, std::print("  {:0{}b}  -->  ({:{}}, {:{}}, {})", symbol, C_width, idx_target_A, A_width, idx_target_B, B_width, component));
 
         auto tuple = std::make_tuple(idx_target_A, idx_target_B, component);
         auto itr = map.find(tuple);
@@ -1398,9 +1431,9 @@ std::unique_ptr<BuchiAutomaton> Intersection(const BuchiAutomaton& A, const Buch
           auto v = boost::add_vertex(C->graph);
 
           if (component == NodeType::Initial) {
-            state_C[v] = NodeType::Final;
+            type_C[v] = NodeType::Final;
           } else {
-            state_C[v] = NodeType::None;
+            type_C[v] = NodeType::None;
           }
 
           itr = map.insert({tuple, v}).first;
@@ -1419,7 +1452,7 @@ std::unique_ptr<BuchiAutomaton> Intersection(const BuchiAutomaton& A, const Buch
     dbg(OutputType::Debug, std::print("\n"));
   }
 
-  C->Resize();
+  C->Clean();
   dbg(OutputType::Debug, C->Print());
 
   return C;
@@ -1497,13 +1530,10 @@ std::unique_ptr<BuchiAutomaton> DisjointUnion(const BuchiAutomaton& A, const Buc
       label[e] = symbol;
     }
 
-    state[u] = state[u_B];
+    state[u] = state_B[u_B];
   }
 
   M->num_edges = A.num_edges + B.num_edges;
-
-  // may not work
-  // M->Clean();
 
   dbg(OutputType::General, M->Print());
 

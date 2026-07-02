@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <iostream>
 #include <iterator>
 #include <limits>
@@ -75,15 +76,6 @@ struct hash<std::tuple<T, U, V>> {
 };
 
 } // namespace std
-
-template <>
-struct std::formatter<boost::dynamic_bitset<>> : std::formatter<std::string_view> {
-    auto format(const boost::dynamic_bitset<>& bs, format_context& ctx) const {
-      std::string str;
-      boost::to_string(bs, str);
-      return std::format_to(ctx.out(), "{}", str);
-    }
-};
 
 namespace omega {
 
@@ -201,10 +193,42 @@ enum class NodeType {
   Final2,
 };
 
-// Returns a string representation of the type of state s
-std::string_view print_state(NodeType s);
-
 } // namespace omega
+
+namespace std {
+
+template <>
+struct formatter<boost::dynamic_bitset<>> : formatter<string_view> {
+  auto format(const boost::dynamic_bitset<>& bs, format_context& ctx) const {
+    string str;
+    boost::to_string(bs, str);
+    return format_to(ctx.out(), "{}", str);
+  }
+};
+
+template <>
+struct formatter<omega::NodeType> : formatter<string_view> {
+  auto format(const omega::NodeType& node, format_context& ctx) const {
+    switch (node) {
+      case omega::NodeType::None:
+        return format_to(ctx.out(), "None");
+      case omega::NodeType::Initial:
+        return format_to(ctx.out(), "Initial");
+      case omega::NodeType::Final:
+        return format_to(ctx.out(), "Final");
+      case omega::NodeType::Final1:
+        return format_to(ctx.out(), "Final1");
+      case omega::NodeType::Final2:
+        return format_to(ctx.out(), "Final2");
+      case omega::NodeType::Both:
+        return format_to(ctx.out(), "Both");
+      default:
+        return format_to(ctx.out(), "Unknown");
+    }
+  }
+};
+
+} // namespace std
 
 // Verbosity level for debugging output.
 extern int verbose;

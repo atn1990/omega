@@ -6,6 +6,7 @@
 #include "BuchiAutomaton.h"
 #include "ECA.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cassert>
@@ -24,15 +25,32 @@
 #define ECA_ALPHABET 4
 #define ECA_INITIAL  0
 
+namespace std {
+
+template <>
+struct formatter<omega::ShiftType> : formatter<string_view> {
+  auto format(const omega::ShiftType& s, format_context& ctx) const {
+    if (s == omega::ShiftType::Left) {
+      return format_to(ctx.out(), "Left");
+    } else if (s == omega::ShiftType::Right) {
+      return format_to(ctx.out(), "Right");
+    } else {
+      return format_to(ctx.out(), "Unknown");
+    }
+  }
+};
+
+} // namespace std
+
 namespace omega {
 
-// Print the rule table of an elementary cellular automaton.
+// Print the rule table of an elementary cellular automaton
 void RuleTable(int_type rule) {
   std::print("# RuleTable({})\n", rule);
 
   // 8 transitions in total
   for (auto i = 0U; i < DE_BRUIJN_TRANSITIONS; i++) {
-    std::print("{}{}{} = {}\n", map_bit(i, 2), map_bit(i, 1), map_bit(i, 0), map_bit(rule, i));
+    std::print("{:03b} = {}\n", i, map_bit(rule, i));
   }
 
   std::print("\n");
@@ -43,15 +61,15 @@ struct GlobalMapOpts {
   bool negated = false;
 };
 
-// Constructs a Büchi automaton that verifies the global map for a given pair of tracks.
-// rule is the ECA rule number
-// k is the number of tracks
-// pair indicates which tracks evolve under the global map
-// opts indicates some options for constructing the automaton
+// Constructs a Büchi automaton that verifies the global map for a given pair of tracks
+//   rule: the ECA rule number
+//      k: the number of tracks
+//   pair: indicates which tracks evolve under the global map
+//   opts: indicates some options for constructing the automaton
 std::unique_ptr<BuchiAutomaton> GlobalMap(int_type rule, int_type k, int_pair pair, GlobalMapOpts opts = GlobalMapOpts()) {
-  BOOST_ASSERT_MSG(pair.first < k, "Track index out of bounds");
-  BOOST_ASSERT_MSG(pair.second < k, "Track index out of bounds");
-  BOOST_ASSERT_MSG(pair.first != pair.second, "Tracks must be different");
+  BOOST_ASSERT_MSG(pair.first < k, "Track index 'pair.first' is out of bounds");
+  BOOST_ASSERT_MSG(pair.second < k, "Track index 'pair.second' is out of bounds");
+  BOOST_ASSERT_MSG(pair.first != pair.second, "Track indices in 'pair' must be different");
 
   // S = 2^k, N = 10
   auto num_states = ECA_SIZE;
@@ -74,11 +92,11 @@ std::unique_ptr<BuchiAutomaton> GlobalMap(int_type rule, int_type k, int_pair pa
   auto type = boost::get(boost::vertex_name, M->graph);
   auto label = boost::get(boost::edge_name, M->graph);
 
-  // If negated == true, then full == true.
-  BOOST_ASSERT(opts.negated ? opts.full : true);
+  // If negated == true, then full must be true as well, since the negated automaton requires a crash state to be present
+  BOOST_ASSERT_MSG(opts.negated ? opts.full : true, "If 'opts.negated' is true, then 'opts.full' must also be true");
 
-  // Crash state (omitted if opts.full == false).
-  // If opts.negated == true, then it is a final state.
+  // Crash state (omitted if opts.full == false)
+  // If opts.negated == true, then it is a final state
   graph_t::vertex_descriptor crash;
   if (opts.full) {
     crash = boost::vertex(ECA_SIZE-1, M->graph);
@@ -90,14 +108,14 @@ std::unique_ptr<BuchiAutomaton> GlobalMap(int_type rule, int_type k, int_pair pa
       type[crash] = NodeType::None;
     }
 
-    // Absorbing state, so add an edge for every symbol to itself.
+    // Absorbing state, so add an edge for every symbol to itself
     for (auto i = 0UL; i < M->num_alphabet; i++) {
       auto [e, added] = boost::add_edge(crash, crash, M->graph);
       label[e] = i;
     }
   }
 
-  // Initial state.
+  // Initial state
   auto initial = boost::vertex(0, M->graph);
   type[initial] = NodeType::Initial;
   M->initial_states.set(0);
@@ -112,7 +130,7 @@ std::unique_ptr<BuchiAutomaton> GlobalMap(int_type rule, int_type k, int_pair pa
     auto y2 = map_bit(i, pair.second);
 
     // The numbering of states corresponds to the binary representation of its
-    // component bits, accounting for the initial state.
+    // component bits, accounting for the initial state
     auto u = boost::vertex(compose_3(0, x2, y2) + 1, M->graph);
 
     dbg(OutputType::Debug, std::print("*  {:0{}b}  -->  [0{} {}]\n", i, width, x2, y2));
@@ -179,8 +197,8 @@ std::unique_ptr<BuchiAutomaton> GlobalMap(int_type rule, int_type k, int_pair pa
   if (!opts.full) {
     M->Clean();
 
-    // Since initial states are also final.
-    // TODO: remove if changed.
+    // Since initial states are also final
+    // TODO: remove if changed
     // M->final_states.reset(0);
 
     dbg(OutputType::General, M->Print());
@@ -189,13 +207,13 @@ std::unique_ptr<BuchiAutomaton> GlobalMap(int_type rule, int_type k, int_pair pa
   return M;
 }
 
-// Construct a Büchi automaton to check if two tracks are equal.
-// k is the number of tracks
-// pair indicates which tracks should be checked for equality
+// Construct a Büchi automaton to check if two tracks are equal
+//      k: the number of tracks
+//   pair: indicates which tracks should be checked for equality
 std::unique_ptr<BuchiAutomaton> Equality(int_type k, int_pair pair) {
-  BOOST_ASSERT_MSG(pair.first < k, "Track index out of bounds");
-  BOOST_ASSERT_MSG(pair.second < k, "Track index out of bounds");
-  BOOST_ASSERT_MSG(pair.first != pair.second, "Tracks must be different");
+  BOOST_ASSERT_MSG(pair.first < k, "Track index 'pair.first' is out of bounds");
+  BOOST_ASSERT_MSG(pair.second < k, "Track index 'pair.second' is out of bounds");
+  BOOST_ASSERT_MSG(pair.first != pair.second, "Track indices in 'pair' must be different");
   auto M = std::make_unique<BuchiAutomaton>(std::exp2(k), 1);
 
   auto label = boost::get(boost::edge_name, M->graph);
@@ -219,11 +237,11 @@ std::unique_ptr<BuchiAutomaton> Equality(int_type k, int_pair pair) {
   return M;
 }
 
-// Modify a Büchi automaton to ensure that two specified tracks are equal.
+// Modify a Büchi automaton to ensure that two specified tracks are equal
 void Equality(BuchiAutomaton& M, int_pair pair) {
-  BOOST_ASSERT_MSG(static_cast<int_type>(std::exp2(pair.first)) < M.num_alphabet, "Track index out of bounds");
-  BOOST_ASSERT_MSG(static_cast<int_type>(std::exp2(pair.second)) < M.num_alphabet, "Track index out of bounds");
-  BOOST_ASSERT_MSG(pair.first != pair.second, "Tracks must be different");
+  BOOST_ASSERT_MSG(static_cast<int_type>(std::exp2(pair.first)) < M.num_alphabet, "Track index 'pair.first' is out of bounds");
+  BOOST_ASSERT_MSG(static_cast<int_type>(std::exp2(pair.second)) < M.num_alphabet, "Track index 'pair.second' is out of bounds");
+  BOOST_ASSERT_MSG(pair.first != pair.second, "Track indices in 'pair' must be different");
 
   dbg(OutputType::General, std::print("# x{} == x{}\n", pair.first, pair.second));
 
@@ -241,13 +259,13 @@ void Equality(BuchiAutomaton& M, int_pair pair) {
   dbg(OutputType::General, M.Print());
 }
 
-// Specialized product construction with the inequality automaton.
+// Specialized product construction with the inequality automaton
 // The product P is two copies of M, one where the tracks have not differed,
-// and one where they have.
+// and one where they have
 std::unique_ptr<BuchiAutomaton> Inequality(BuchiAutomaton& M, int_pair pair) {
-  BOOST_ASSERT_MSG(static_cast<int_type>(std::exp2(pair.first)) < M.num_alphabet, "Track index out of bounds");
-  BOOST_ASSERT_MSG(static_cast<int_type>(std::exp2(pair.second)) < M.num_alphabet, "Track index out of bounds");
-  BOOST_ASSERT_MSG(pair.first != pair.second, "Tracks must be different");
+  BOOST_ASSERT_MSG(static_cast<int_type>(std::exp2(pair.first)) < M.num_alphabet, "Track index 'pair.first' is out of bounds");
+  BOOST_ASSERT_MSG(static_cast<int_type>(std::exp2(pair.second)) < M.num_alphabet, "Track index 'pair.second' is out of bounds");
+  BOOST_ASSERT_MSG(pair.first != pair.second, "Track indices in 'pair' must be different");
 
   auto P = std::make_unique<BuchiAutomaton>(M.num_alphabet);
 
@@ -356,7 +374,9 @@ std::unique_ptr<BuchiAutomaton> Inequality(BuchiAutomaton& M, int_pair pair) {
   return P;
 }
 
-// Construct a Büchi automaton to check if two tracks are not equal.
+// Construct a Büchi automaton to check if two tracks are not equal
+//      k: the number of tracks
+//   pair: indicates which tracks should be checked for inequality
 std::unique_ptr<BuchiAutomaton> Inequality(int_type k, int_pair pair) {
   auto M = std::make_unique<BuchiAutomaton>(std::exp2(k), 2);
 
@@ -391,130 +411,66 @@ std::unique_ptr<BuchiAutomaton> Inequality(int_type k, int_pair pair) {
   return M;
 }
 
-// Construct a Büchi automaton to check if track is a forbidden configuration.
-std::unique_ptr<BuchiAutomaton> Pattern(int_type k, int_type n, const std::string& s) {
-  auto start = 0U;
+// Construct a Büchi automaton that accepts iff a specific track does not match a forbidden ω-word
+//   k: the number of tracks
+//   n: the index of the track to check against the pattern
+//   p: the forbidden pattern (<0|1>+"*" where '*' repeats the last symbol forever)
+std::unique_ptr<BuchiAutomaton> Pattern(int_type k, int_type n, const std::string_view& p) {
+  BOOST_ASSERT_MSG(p.length() >= 2, "Pattern 'p' must have at least two symbols");
+  BOOST_ASSERT_MSG(p.find_first_not_of("01*") == std::string_view::npos, "Pattern 'p' may only contain '0', '1', and '*'");
+  BOOST_ASSERT_MSG(std::count(p.begin(), p.end(), '*') == 1 && p.back() == '*', "Pattern 'p' must have exactly one '*' and must be the last character");
 
-  graph_t::vertex_descriptor u, v, w;
-  graph_t::edge_descriptor e;
-  bool added;
-
-  auto M = std::make_unique<BuchiAutomaton>(std::exp2(k), s.length() + 2);
-  auto label  = boost::get(boost::edge_name, M->graph);
+  auto M = std::make_unique<BuchiAutomaton>(std::exp2(k), p.length());
+  auto label = boost::get(boost::edge_name, M->graph);
   auto type = boost::get(boost::vertex_name, M->graph);
 
-  // u is the final state
-  // if a configuration doesn't match the pattern, it will enter the trap state
-  // however, if an arbitrary transient is allowed, the initial state is the
-  // final state
-  if (s[0] == '2') {
-    u = boost::vertex(1, M->graph);
-    start = 1;
-  } else {
-    u = boost::vertex(s.length() + 1, M->graph);
+  // u is the final absorbing state
+  auto u = boost::vertex(p.length()-1, M->graph);
+  type[u] = NodeType::Final;
+  M->final_states.set(p.length()-1);
+  for (auto j = 0U; j < M->num_alphabet; j++) {
+    // Since u is an absorbing state, add an edge for every symbol to itself
+    auto [e, added] = boost::add_edge(u, u, M->graph);
+    label[e] = j;
   }
 
-  for (auto i = start; i < s.length(); i++) {
+  for (auto i = 0U; i < p.length()-1; i++) {
     auto v = boost::vertex(i, M->graph);
-    auto w = boost::vertex(i+1, M->graph);
 
-    type[v] = NodeType::None;
+    // Handle the last state before the absorbing state u differently
+    // It has a self-loop for the last symbol of the pattern before the '*'
+    auto w = boost::vertex(i == p.length()-2 ? i : i+1, M->graph);
 
-    if (s[i] == '*') {
-      if (i < s.length() - 1) {
-        i++;
-        v = boost::vertex(i-2, M->graph);
-        w = boost::vertex(i+1, M->graph);
-      } else {
-        continue;
-      }
+    if (i == 0) {
+      type[v] = NodeType::Initial;
+      M->initial_states.set(i);
+    } else {
+      type[v] = NodeType::None;
     }
 
     for (auto j = 0U; j < M->num_alphabet; j++) {
-      int_type symbol = s[i % s.length()] - '0';
+      int_type symbol = p[i] - '0';
+      // If the input matches the pattern, transition to state w
+      // Otherwise, transition to u (the absorbing state)
       if (map_bit(j, n) == symbol) {
-        if (i < s.length()-1 && s[i+1] == '*') {
-          std::tie(e, added) = boost::add_edge(v, v, M->graph);
-        } else {
-          std::tie(e, added) = boost::add_edge(v, w, M->graph);
-        }
-      } else if (i < s.length()-1 && s[i+1] == '*') {
-        continue;
+        auto [e, added] = boost::add_edge(v, w, M->graph);
+        label[e] = j;
       } else {
-        std::tie(e, added) = boost::add_edge(v, u, M->graph);
-      }
-
-      label[e] = j;
-    }
-  }
-
-  if (s[s.length() - 1] != '*') {
-    v = boost::vertex(s.length(), M->graph);
-  } else {
-    v = boost::vertex(s.length() - 2, M->graph);
-  }
-
-  if (s[start + 1] != '*') {
-    w = boost::vertex(start + 1, M->graph);
-  } else {
-    w = boost::vertex(start + 3, M->graph);
-  }
-
-  type[v] = NodeType::None;
-
-  int_type symbol;
-  for (auto j = 0UL; j < M->num_alphabet; j++) {
-    if (s[start + 1] != '*') {
-      symbol = s[start] - '0';
-      if (map_bit(j, n) == symbol) {
-        auto [e, b] = boost::add_edge(v, w, M->graph);
-      } else if (s[s.length() - 1] != '*') {
-        auto [e, b] = boost::add_edge(v, u, M->graph);
-      }
-
-      label[e] = j;
-    } else {
-      symbol = s[0] - '0';
-      if (map_bit(j, n) == symbol) {
-        auto [e, b] = boost::add_edge(v, v, M->graph);
-        label[e] = j;
-      }
-
-      if (map_bit(j, n) == (int_type) (s[2] - '0')) {
-        auto [e, b] = boost::add_edge(v, w, M->graph);
-        label[e] = j;
-      } else if (map_bit(j, n) != symbol) {
-        auto [e, b] = boost::add_edge(v, u, M->graph);
+        auto [e, added] = boost::add_edge(v, u, M->graph);
         label[e] = j;
       }
     }
-
-    if (s[0] != '2') {
-      auto [e, b] = boost::add_edge(u, u, M->graph);
-      label[e] = j;
-    }
   }
 
-  type[u] = NodeType::Final;
-
-  v = boost::vertex(start, M->graph);
-  type[v] = NodeType::Initial;
-
-  dbg(OutputType::General, M->Print());
-
-  M->Clean();
-
-  if (s[0] != '2') {
-    M->final_states.reset(0);
-  }
+  M->num_edges = boost::num_edges(M->graph);
 
   dbg(OutputType::General, M->Print());
 
   return M;
 }
 
-// Construct a Büchi automaton that checks if a track is a finite configuration (but has at least one).
-std::unique_ptr<BuchiAutomaton> Finite(int_type k, int_type n, const std::string& s) {
+// Construct a Büchi automaton that checks if a track is a finite configuration (but has at least one)
+std::unique_ptr<BuchiAutomaton> Finite(int_type k, int_type n, const std::string_view& s) {
   auto num_states = 2;
   auto M = std::make_unique<BuchiAutomaton>(std::exp2(k), num_states);
   auto label = boost::get(boost::edge_name, M->graph);
@@ -528,7 +484,7 @@ std::unique_ptr<BuchiAutomaton> Finite(int_type k, int_type n, const std::string
 
   // finite occurrence of s[1]
   for (auto j = 0UL; j < M->num_alphabet; j++) {
-    if (map_bit(j, n) != (int_type) (s[1] - '0')) {
+    if (map_bit(j, n) != static_cast<int_type>(s[1] - '0')) {
       auto [e, b] = boost::add_edge(v, v, M->graph);
       label[e] = j;
     }
@@ -557,7 +513,7 @@ std::unique_ptr<BuchiAutomaton> Finite(int_type k, int_type n, const std::string
 
   // at least one occurrence of s[1]
   for (auto j = 0UL; j < N->num_alphabet; j++) {
-    if (map_bit(j, n) != (int_type) (s[1] - '0')) {
+    if (map_bit(j, n) != static_cast<int_type>(s[1] - '0')) {
       auto [e, b] = boost::add_edge(u, u, N->graph);
       label[e] = j;
     }
@@ -579,40 +535,30 @@ std::unique_ptr<BuchiAutomaton> Finite(int_type k, int_type n, const std::string
   return Intersection(*M, *N);
 }
 
-std::string to_string(ShiftType shift) {
-  switch (shift) {
-    case ShiftType::Left:
-      return "Left";
-    case ShiftType::Right:
-      return "Right";
-  }
-}
-
-// Construct a Büchi automaton that checks if track1 is a left or right shift of track2.
-// @param k: the number of tracks
-// @param pair: a pair of indices indicating which tracks to compare
-// @param shift: a ShiftType indicating whether to perform a left or right shift
-// @param full: if true, the automaton will include a crash state that absorbs all transitions
-//              if false, the automaton will not include the crash state
-// @return: a unique pointer to the constructed Büchi automaton
-// The automaton will have 4 states if `full` is true, and 3 states otherwise.
-// The states are:
-// 0: initial state
-// 1: final state for track1
-// 2: final state for track2
-// 3: crash state (only if `full` is true)
+// Construct a Büchi automaton that checks if track1 is a left or right shift of track2
+//   @param k: the number of tracks
+//   @param pair: a pair of indices indicating which tracks to compare
+//   @param shift: a ShiftType indicating whether to perform a left or right shift
+//   @param full: if true, the automaton will include a crash state that absorbs all transitions
+//                if false, the automaton will not include the crash state
+//   @return: a unique pointer to the constructed Büchi automaton
+// The automaton will have 4 states if `full` is true, and 3 states otherwise
+//   0: initial state
+//   1: final state for track1
+//   2: final state for track2
+//   3: crash state (only if `full` is true)
 // The transitions are defined such that:
-// - From the initial state, transition to either state 1 or 2 based on the corresponding track's symbol.
-// - From state 1, transition to state 1 or 2 if the corresponding track's symbol matches the previous symbol read.
-// - If the corresponding track's symbol does not match, transition to the crash state if `full` is true.
-// - Similarly, from state 2, transition to state 1 or 2 based on the corresponding track's symbol, or to the crash state if `full` is true and the symbol does not match.
-// - The crash state absorbs all transitions, meaning any symbol will loop back to itself.
+//   - From the initial state, transition to either state 1 or 2 based on the corresponding track's symbol
+//   - From state 1, transition to state 1 or 2 if the corresponding track's symbol matches the previous symbol read
+//   - If the corresponding track's symbol does not match, transition to the crash state if `full` is true
+//   - Similarly, from state 2, transition to state 1 or 2 based on the corresponding track's symbol, or to the crash state if `full` is true and the symbol does not match
+//   - The crash state absorbs all transitions, meaning any symbol will loop back to itself
 std::unique_ptr<BuchiAutomaton> Shift(int_type k, int_pair pair, ShiftType shift, bool full = false) {
-  BOOST_ASSERT_MSG(pair.first < k, "Track index out of bounds");
-  BOOST_ASSERT_MSG(pair.second < k, "Track index out of bounds");
-  BOOST_ASSERT_MSG(pair.first != pair.second, "Tracks must be different");
+  BOOST_ASSERT_MSG(pair.first < k, "Track index 'pair.first' is out of bounds");
+  BOOST_ASSERT_MSG(pair.second < k, "Track index 'pair.second' is out of bounds");
+  BOOST_ASSERT_MSG(pair.first != pair.second, "Track indices in 'pair' must be different");
 
-  dbg(OutputType::Debug, std::print("# {}-Shift({}, {{{}, {}}})\n", to_string(shift), k, pair.first, pair.second));
+  dbg(OutputType::Debug, std::print("# {}-Shift({}, {{{}, {}}})\n", shift, k, pair.first, pair.second));
 
   auto num_states = 4;
   if (!full) {
@@ -699,10 +645,10 @@ std::unique_ptr<BuchiAutomaton> Shift(int_type k, int_pair pair, ShiftType shift
 }
 
 bool Shift(int_type rule, int_type k, ShiftType shift) {
-  BOOST_ASSERT_MSG(rule < 256, "Rule must be in the range [0, 255]");
-  BOOST_ASSERT_MSG(k >= 1, "Parameter k must be at least 1");
+  BOOST_ASSERT_MSG(rule < 256, "Parameter 'rule' must be in the range [0, 255]");
+  BOOST_ASSERT_MSG(k >= 1, "Parameter 'k' must be at least 1");
 
-  dbg(OutputType::General, std::print("# Shift({}, {}, {})\n", rule, k, to_string(shift)));
+  dbg(OutputType::General, std::print("# Shift({}, {}, {})\n", rule, k, shift));
 
   GlobalMapOpts opts;
   opts.full = false;
@@ -723,25 +669,23 @@ bool Shift(int_type rule, int_type k, ShiftType shift) {
   auto S = Shift(k+1, {0, k}, shift);
   M = Intersection(*M, *S);
 
-  // for (const auto& s : p) {
-  //   dbg(OutputType::General, std::print("# x != {}\n", s));
-  //   N = Pattern(k+1, 0, s);
+  // ensure the target doesn't match a forbidden pattern
+  std::vector<std::string> p = {"0*", "1*"};
+  for (const auto& s : p) {
+    dbg(OutputType::General, std::print("# y != {}\n", s));
+    auto N = Pattern(k+1, k, s);
 
-  //   dbg(OutputType::General, std::print("# [x -> y] && x != {}\n", s));
-  //   M = Intersection(*M, *N);
+    dbg(OutputType::General, std::print("# [x -> y] && [y != {}]\n", s));
+    M = Intersection(*M, *N);
+  }
 
-  //   std::print("{}  ", !M->Empty());
-  // }
-
-  auto result = !M->Empty();
-  dbg(OutputType::Quiet, std::print("Shift({}, {}, {}): {}\n", rule, k, to_string(shift), result));
-  return result;
+  return !M->Empty();
 }
 
 // Construct a Büchi automaton to check if an ECA has a fixed-point.
 // A one-way infinite elementary cellular automaton has a fixed-point if there exists a configuration that evolves to itself after one application of the global map.
 bool FixedPoint(int_type rule) {
-  BOOST_ASSERT_MSG(rule < 256, "Rule must be in the range [0, 255]");
+  BOOST_ASSERT_MSG(rule < 256, "Parameter 'rule' must be in the range [0, 255]");
 
   GlobalMapOpts opts;
   opts.full = false;
@@ -755,9 +699,7 @@ bool FixedPoint(int_type rule) {
   dbg(OutputType::General, std::print("# x0 == x1\n"));
   Equality(*M, {0, 1});
 
-  auto result = !M->Empty();
-  dbg(OutputType::Quiet, std::print("FixedPoint({}): {}\n", rule, result));
-  return result;
+  return !M->Empty();
 
   // std::unique_ptr<BuchiAutomaton> N;
   // ensure fixed point isn't forbidden
@@ -796,8 +738,8 @@ bool FixedPoint(int_type rule) {
 //
 // Furthermore, the cycle must be proper, i.e., not a d-cycle where d is a divisor of k.
 bool Cycle(int_type rule, int_type k) {
-  BOOST_ASSERT_MSG(rule < 256, "Rule must be in the range [0, 255]");
-  BOOST_ASSERT_MSG(k >= 1, "Parameter k must be at least 1");
+  BOOST_ASSERT_MSG(rule < 256, "Parameter 'rule' must be in the range [0, 255]");
+  BOOST_ASSERT_MSG(k >= 1, "Parameter 'k' must be at least 1");
 
   GlobalMapOpts opts;
   opts.full = false;
@@ -826,24 +768,26 @@ bool Cycle(int_type rule, int_type k) {
     }
   }
 
-  auto result = !M->Empty();
-  dbg(OutputType::Quiet, std::print("Cycle({}, {}): {}\n", rule, k, result));
-  return result;
+  return !M->Empty();
 }
 
-// Construct a Büchi automaton to check if an ECA has a k-predecessor.
+// Construct a Büchi automaton to check if an ECA has a k-predecessor
 //
 // A one-way infinite elementary cellular automaton has a k-predecessor if and
 // only if there exist k distinct configurations x_1, ..., x_k evolving to a
-// single configuration y after one application of the global map.
-void Predecessor(int_type rule, int_type k, const std::vector<std::string>& p) {
+// single configuration y after one application of the global map
+bool Predecessor(int_type rule, int_type k) {
+  BOOST_ASSERT_MSG(rule < 256, "Parameter 'rule' must be in the range [0, 255]");
+  BOOST_ASSERT_MSG(k >= 1, "Parameter 'k' must be at least 1");
+
+  dbg(OutputType::General, std::print("# Predecessor({}, {})\n", rule, k));
+
   dbg(OutputType::General, std::print("# x0 -> y\n"));
   auto M = GlobalMap(rule, k+1, {0, k});
 
-  std::unique_ptr<BuchiAutomaton> N;
   for (auto i = 1U; i < k; i++) {
     dbg(OutputType::General, std::print("# x{} -> y\n", i));
-    N = GlobalMap(rule, k+1, {i, k});
+    auto N = GlobalMap(rule, k+1, {i, k});
 
     dbg(OutputType::General, std::print("# x0, ..., x{} -> y\n", i));
     M = Intersection(*M, *N);
@@ -856,24 +800,23 @@ void Predecessor(int_type rule, int_type k, const std::vector<std::string>& p) {
     }
   }
 
-  std::print("{:d}  ", !M->Empty());
+  // ensure the target doesn't match a forbidden pattern
+  std::vector<std::string> p = {"0*", "1*"};
+  for (const auto& s : p) {
+    dbg(OutputType::General, std::print("# y != {}\n", s));
+    auto N = Pattern(k+1, k, s);
 
-  // ensure target isn't forbidden
-  for (auto i = 0UL; i < p.size(); i++) {
-    dbg(OutputType::General, std::print("# y != {}\n", p[i]));
-    N = Pattern(k+1, k, p[i]);
-
-    dbg(OutputType::General, std::print("# [x -> y] && [y != {}]\n", p[i]));
+    dbg(OutputType::General, std::print("# [x -> y] && [y != {}]\n", s));
     M = Intersection(*M, *N);
-
-    std::print("{:d}  ", !M->Empty());
   }
+
+  return !M->Empty();
 }
 
 // A rule r is nilpotent after k applications if and only if there exists a configuration x_0 such that for all configurations u, u evolves to the same configuration y after k applications of the global map, and y is a fixed point
 bool Nilpotent(int_type rule, int_type k) {
-  BOOST_ASSERT_MSG(rule <= 255, "Rule must be in the range [0, 255]");
-  BOOST_ASSERT_MSG(k >= 1, "Parameter k must be at least 1");
+  BOOST_ASSERT_MSG(rule <= 255, "Parameter 'rule' must be in the range [0, 255]");
+  BOOST_ASSERT_MSG(k >= 1, "Parameter 'k' must be at least 1");
 
   // RuleTable(rule);
 
@@ -905,7 +848,6 @@ bool Nilpotent(int_type rule, int_type k) {
   dbg(OutputType::General, M->Print());
 
   if (M->num_vertices == 0) {
-    dbg(OutputType::Quiet, std::print("Nilpotent({}, {}): false\n", rule, k));
     return false;
   }
 
@@ -918,10 +860,7 @@ bool Nilpotent(int_type rule, int_type k) {
   // R->Minimize();
   // R->Clean();
 
-  auto result = R->Universal();
-  dbg(OutputType::Quiet, std::print("Nilpotent({}, {}): {}\n", rule, k, result));
-
-  return result;
+  return R->Universal();
 }
 
 // Construct a Büchi automaton to check if an ECA has in-degree k
@@ -939,8 +878,8 @@ bool Nilpotent(int_type rule, int_type k) {
 // [(x_1 -/> y) || ... || (x_k -/> y) || (x_1 == x_2) || ... || (x_{k-1} == x_k)
 //   || ((u -> y) && (u != x_1) && ... && (u != x_k))]
 bool InDegree(int_type rule, int_type k) {
-  BOOST_ASSERT_MSG(rule < 256, "Rule must be in the range [0, 255]");
-  BOOST_ASSERT_MSG(k > 0, "Parameter k must be at least 1");
+  BOOST_ASSERT_MSG(rule < 256, "Parameter 'rule' must be in the range [0, 255]");
+  BOOST_ASSERT_MSG(k > 0, "Parameter 'k' must be at least 1");
 
   // Track  Symbol
   // 0      y
@@ -977,6 +916,7 @@ bool InDegree(int_type rule, int_type k) {
     for (auto j = i+1; j <= k; j++) {
       dbg(OutputType::General, std::print("# x{} == x{}\n", i, j));
       auto N = Equality(k+2, {i, j});
+
       dbg(OutputType::General, std::print("# [u -> y] || [x -/> y] || (x{} == x{})\n", i, j));
       M = DisjointUnion(*M, *N);
     }
@@ -996,17 +936,16 @@ bool InDegree(int_type rule, int_type k) {
   // R->Clean();
   // R->Minimize();
 
-  bool result = !R->Universal();
-  dbg(OutputType::General, std::print("InDegree({}, {}): {}\n", rule, k, result));
-  return result;
   // boost::write_graphviz(std::cout, R->graph, boost::default_writer(), make_label_writer(boost::get(boost::edge_name, R->graph)));
+
+  return !R->Universal();
 }
 
 // The global map is injective for a given rule r iff:
 //   \forall    x,y,z: [(x -> z) && (y -> z) => (x == y)]
 //   \notexists x,y,z: [(x -> z) && (y -> z) && (x != y)]
 bool Injective(int_type rule) {
-  BOOST_ASSERT_MSG(rule < 256, "Rule must be in the range [0, 255]");
+  BOOST_ASSERT_MSG(rule < 256, "Parameter 'rule' must be in the range [0, 255]");
 
   GlobalMapOpts opts;
   opts.full = false;
@@ -1026,15 +965,13 @@ bool Injective(int_type rule) {
 
   // M->Minimize();
 
-  auto result = M->Empty();
-  dbg(OutputType::Quiet, std::print("Injective({}): {}\n", rule, result));
-  return result;
+  return M->Empty();
 }
 
 // The global map for a given rule r is surjective iff:
 //   \forall y, \exists x : x -> y
 bool Surjective(int_type rule) {
-  BOOST_ASSERT_MSG(rule < 256, "Rule must be in the range [0, 255]");
+  BOOST_ASSERT_MSG(rule < 256, "Parameter 'rule' must be in the range [0, 255]");
 
   GlobalMapOpts opts;
   opts.full = false;
@@ -1054,9 +991,7 @@ bool Surjective(int_type rule) {
   // R->Clean();
   // R->Minimize();
 
-  auto result = R->Universal();
-  dbg(OutputType::Quiet, std::print("Surjective({}): {}\n", rule, result));
-  return result;
+  return R->Universal();
 }
 
 // Generate the canonical one-step verifying automaton
@@ -1079,13 +1014,13 @@ void Canonical(int_type r) {
   B.initial_states.set(1);
   B.final_states.set();
 
-  std::print("# DE BRUIJN\n");
+  std::print("# De Bruijn\n");
   B.Print();
 
   exit(EXIT_SUCCESS);
 }
 
-// Apply the global map of a given rule for a given pattern n of width k.
+// Apply the global map of a given rule for a given pattern n of width k
 int_type Map(int_type rule, int_type n, int_type k) {
   constexpr static auto mask = 0x7U;
 
@@ -1116,7 +1051,7 @@ int_type Map(int_type rule, int_type n, int_type k) {
   return Map(rule, step, k-1);
 }
 
-// Apply the transducer for the given rule to the language accepted by M.
+// Apply the transducer for the given rule to the language accepted by M
 std::unique_ptr<BuchiAutomaton> Cover(int_type rule, const BuchiAutomaton& M) {
   std::queue<int_pair> queue;
 
@@ -1206,7 +1141,7 @@ std::unique_ptr<BuchiAutomaton> Cover(int_type rule, const BuchiAutomaton& M) {
   return N;
 }
 
-// Creates a one-state Büchi automaton that accepts all configurations with an alphabet of size k.
+// Creates a one-state Büchi automaton that accepts all configurations with an alphabet of size k
 std::unique_ptr<BuchiAutomaton> Top(int_type k) {
   TransitionMap de_bruijn;
 
@@ -1225,7 +1160,7 @@ std::unique_ptr<BuchiAutomaton> Top(int_type k) {
   return B;
 }
 
-// Generates the k-cover of a global map.
+// Generates the k-cover of a global map
 void Minimal(int_type rule, int_type k) {
   auto B = Top(2);
 
@@ -1236,10 +1171,8 @@ void Minimal(int_type rule, int_type k) {
   std::print("{},", B->num_vertices);
 }
 
-/**
-  * Construct a Büchi automaton to verify a property of the specified one-way
-  * infinite elementary cellular automaton.
- **/
+// Construct a Büchi automaton to verify a property of the specified one-way
+// infinite elementary cellular automaton
 void Run(int_type r, int_type k, const std::vector<std::string>& p) {
   dbg(OutputType::Debug, {
     std::print("rule = {}\n", r);
@@ -1253,14 +1186,14 @@ void Run(int_type r, int_type k, const std::vector<std::string>& p) {
     RuleTable(r);
   });
 
-  std::print("{:d}\n", Injective(r));
-  std::print("{:d}\n", Surjective(r));
-  std::print("{:d}\n", Cycle(r, k));
-  // Predecessor(r, k, p);
-  std::print("{:d}\n", InDegree(r, k));
-  std::print("{:d}\n", Nilpotent(r, k));
-  std::print("{:d}\n", Shift(r, k, ShiftType::Left));
-  std::print("{:d}\n", Shift(r, k, ShiftType::Right));
+  std::print("Injective({}) = {}\n", r, Injective(r));
+  std::print("Surjective({}) = {}\n", r, Surjective(r));
+  std::print("Cycle({}, {}) = {}\n", r, k, Cycle(r, k));
+  std::print("Predecessor({}, {}) = {}\n", r, k, Predecessor(r, k));
+  std::print("InDegree({}, {}) = {}\n", r, k, InDegree(r, std::max(k-1, (int_type) 1)));
+  std::print("Nilpotent({}, {}) = {}\n", r, k, Nilpotent(r, k));
+  std::print("Shift({}, {}, Left) = {}\n", r, k, Shift(r, k, ShiftType::Left));
+  std::print("Shift({}, {}, Right) = {}\n", r, k, Shift(r, k, ShiftType::Right));
   // Minimal(r, k);
   // Cover(r, nullptr);
   std::print("\n");
@@ -1270,69 +1203,58 @@ void Tabulate(int_type k) {
   std::vector<std::string> f0 = { "f0" };
   std::vector<std::string> f1 = { "f1" };
   std::vector<std::string> x;
-  std::vector<std::string> y = { "0", "1" };
-  std::vector<std::string> z =
-    { "0", "1", "01", "001", "011", "0001", "0011", "0111" };
-
-  // z.emplace_back("00001");
-  // z.emplace_back("00011");
-  // z.emplace_back("00101");
-  // z.emplace_back("01001");
-  // z.emplace_back("00111");
-  // z.emplace_back("01011");
-  // z.emplace_back("01111");
+  std::vector<std::string> y = { "0*", "1*" };
+  std::vector<std::string> z = {
+       "0*",
+       "1*",
+      "01*",
+     "001*",
+     "011*",
+    "0001*",
+    "0011*",
+    "0111*",
+    // "00001*",
+    // "00011*",
+    // "00101*",
+    // "01001*",
+    // "00111*",
+    // "01011*",
+    // "01111*",
+  };
 
   // for (auto i = 0; i < 256; i++) {
-  //   std::print("{:3}  ", i);
-  //   std::print("{} {} ", binary_digits(i), decimal_digits(i));
-  //   std::print("\n");
+  //   std::print("{:3}  {}  {:8b}  {}\n", i, decimal_digits(i), i, binary_digits(i));
   // }
 
   for (auto i = 0; i < 256; i++) {
     std::print("{:3}", i);
     std::print("  {:d}", Injective(i));
     std::print("  {:d}", Surjective(i));
-    // std::print("  {:d}", FixedPoint(i, y));
-    // std::print("  {:d}", FixedPoint(i, z));
-    // std::print("  {:d}", FixedPoint(i, f0));
-    // std::print("  {:d}", FixedPoint(i, f1));
-    std::print("  {:d}", Cycle(i, 1));
-    std::print("  {:d}", Cycle(i, 2));
-    std::print("  {:d}", Cycle(i, 3));
-    std::print("  {:d}", Cycle(i, 4));
-    std::print("  {:d}", Cycle(i, 5));
-    std::print("  {:d}", Cycle(i, 6));
-    // std::print("  {:d}", Cycle(i, 7));
-    // std::print("  {:d}", Cycle(i, 8));
-    // std::print("  {:d}", Cycle(i, 9));
-    std::print("  {:d}", Nilpotent(i, 1));
-    std::print("  {:d}", Nilpotent(i, 2));
-    std::print("  {:d}", Nilpotent(i, 3));
-    std::print("  {:d}", Nilpotent(i, 4));
-    // std::print("  {:d}", Nilpotent(i, 5));
-    std::print("  {:d}", InDegree(i, 1));
-    std::print("  {:d}", InDegree(i, 2));
-    std::print("  {:d}", InDegree(i, 3));
-    // Predecessor(i, 1);
-    // Predecessor(i, 2);
-    // Predecessor(i, 2, x);
-    // Predecessor(i, 3, x);
+    // for (const auto& p : {y, z, f0, f1}) {
+    //   std::print("  {:d}", FixedPoint(i, k));
+    // }
+    for (auto j = 1; j <= 6; j++) {
+      std::print("  {:d}", Cycle(i, j));
+    }
+    for (auto j = 1; j <= 4; j++) {
+      std::print("  {:d}", Nilpotent(i, j));
+    }
+    for (auto j = 1; j <= 3; j++) {
+      std::print("  {:d}", InDegree(i, j));
+    }
+    for (auto j = 1; j <= 4; j++) {
+      std::print("  {:d}", Predecessor(i, j));
+    }
     // Predecessor(i, 3, z);
-    // Predecessor(i, 4, x);
-    // Predecessor(i, 5, x);
-    std::print("  {:d}", Shift(i, 1, ShiftType::Left));
-    std::print("  {:d}", Shift(i, 2, ShiftType::Left));
-    std::print("  {:d}", Shift(i, 3, ShiftType::Left));
-    std::print("  {:d}", Shift(i, 1, ShiftType::Right));
-    std::print("  {:d}", Shift(i, 2, ShiftType::Right));
-    std::print("  {:d}", Shift(i, 3, ShiftType::Right));
-    // std::print("  {:d}", Shift(i, 3, ShiftType::Right, y));
-    // std::print("  {:d}", Shift(i, 4, ShiftType::Right, y));
-    // std::print("  {:d}", Shift(i, 5, ShiftType::Right, y));
-    // Minimal(i, 1);
-    // Minimal(i, 2);
-    // Minimal(i, 3);
-    // Minimal(i, 4);
+    for (auto j = 1; j <= 4; j++) {
+      std::print("  {:d}", Shift(i, j, ShiftType::Left));
+    }
+    for (auto j = 1; j <= 4; j++) {
+      std::print("  {:d}", Shift(i, j, ShiftType::Right));
+    }
+    // for (auto j = 1; j <= 4; j++) {
+    //   Minimal(i, j);
+    // }
     std::print("\n");
   }
 }
