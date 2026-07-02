@@ -29,12 +29,22 @@ extern int verbose;
 
 struct GlobalFixture {
   void setup() {
-    auto env = std::getenv("VERBOSE");
-    if (env != nullptr) {
-      char* end;
-      verbose = std::strtol(env, &end, 10);
-    } else {
-      verbose = std::to_underlying(omega::OutputType::General);
+    verbose = std::to_underlying(omega::OutputType::General);
+
+    const std::string_view flag = "--verbose";
+    const std::string_view flageq = "--verbose=";
+    auto& suite = boost::unit_test::framework::master_test_suite();
+    for (int i = 1; i < suite.argc; ++i) {
+      std::string arg = suite.argv[i];
+      if (arg == flag) {
+        if (i+1 < suite.argc) {
+          char* end;
+          verbose = std::strtol(suite.argv[i+1], &end, 10);
+        }
+      } else if (arg.rfind(flageq, 0) == 0) {
+        char* end;
+        verbose = std::strtol(arg.c_str() + flageq.size(), &end, 10);
+      }
     }
   }
   void teardown() {}
