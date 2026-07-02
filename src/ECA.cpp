@@ -6,6 +6,7 @@
 #include "BuchiAutomaton.h"
 #include "ECA.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cassert>
@@ -905,6 +906,7 @@ bool InDegree(int_type rule, int_type k) {
     for (auto j = i+1; j <= k; j++) {
       dbg(OutputType::General, std::print("# x{} == x{}\n", i, j));
       auto N = Equality(k+2, {i, j});
+
       dbg(OutputType::General, std::print("# [u -> y] || [x -/> y] || (x{} == x{})\n", i, j));
       M = DisjointUnion(*M, *N);
     }

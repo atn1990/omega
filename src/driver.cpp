@@ -104,7 +104,7 @@ void classify(const std::string& filename) {
     std::print("{}\n", str);
 
     // find the trace, inserting a new empty list if it is not present
-    auto [itr, added] = map.try_emplace(str);
+    auto itr = map.try_emplace(str).first;
 
     itr->second.push_back(rule);
   }
@@ -112,8 +112,7 @@ void classify(const std::string& filename) {
   std::print("\n\n");
   for (auto trace : map) {
     // find the class for this size, inserting a new empty set if absent
-    auto [itr, added] = class_map.try_emplace(trace.second.size());
-
+    auto itr = class_map.try_emplace(trace.second.size()).first;
     itr->second.insert(trace.first);
   }
 

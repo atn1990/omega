@@ -1499,8 +1499,6 @@ std::unique_ptr<BuchiAutomaton> DisjointUnion(const BuchiAutomaton& A, const Buc
 
   M->num_edges = A.num_edges + B.num_edges;
 
-  M->Clean();
-
   dbg(OutputType::General, M->Print());
 
   return M;
