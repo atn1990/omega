@@ -197,32 +197,32 @@ enum class NodeType {
 namespace std {
 
 template <>
-struct std::formatter<boost::dynamic_bitset<>> : std::formatter<std::string_view> {
+struct formatter<boost::dynamic_bitset<>> : formatter<string_view> {
   auto format(const boost::dynamic_bitset<>& bs, format_context& ctx) const {
-    std::string str;
+    string str;
     boost::to_string(bs, str);
-    return std::format_to(ctx.out(), "{}", str);
+    return format_to(ctx.out(), "{}", str);
   }
 };
 
 template <>
-struct std::formatter<omega::NodeType> : std::formatter<std::string_view> {
+struct formatter<omega::NodeType> : formatter<string_view> {
   auto format(const omega::NodeType& node, format_context& ctx) const {
     switch (node) {
       case omega::NodeType::None:
-        return std::format_to(ctx.out(), "None");
+        return format_to(ctx.out(), "None");
       case omega::NodeType::Initial:
-        return std::format_to(ctx.out(), "Initial");
+        return format_to(ctx.out(), "Initial");
       case omega::NodeType::Final:
-        return std::format_to(ctx.out(), "Final");
+        return format_to(ctx.out(), "Final");
       case omega::NodeType::Final1:
-        return std::format_to(ctx.out(), "Final1");
+        return format_to(ctx.out(), "Final1");
       case omega::NodeType::Final2:
-        return std::format_to(ctx.out(), "Final2");
+        return format_to(ctx.out(), "Final2");
       case omega::NodeType::Both:
-        return std::format_to(ctx.out(), "Both");
+        return format_to(ctx.out(), "Both");
       default:
-        return std::format_to(ctx.out(), "Unknown");
+        return format_to(ctx.out(), "Unknown");
     }
   }
 };

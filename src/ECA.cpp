@@ -28,14 +28,14 @@
 namespace std {
 
 template <>
-struct std::formatter<omega::ShiftType> : std::formatter<std::string_view> {
+struct formatter<omega::ShiftType> : formatter<string_view> {
   auto format(const omega::ShiftType& s, format_context& ctx) const {
     if (s == omega::ShiftType::Left) {
-      return std::format_to(ctx.out(), "Left");
+      return format_to(ctx.out(), "Left");
     } else if (s == omega::ShiftType::Right) {
-      return std::format_to(ctx.out(), "Right");
+      return format_to(ctx.out(), "Right");
     } else {
-      return std::format_to(ctx.out(), "Unknown");
+      return format_to(ctx.out(), "Unknown");
     }
   }
 };

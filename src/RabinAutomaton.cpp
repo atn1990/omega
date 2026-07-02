@@ -13,9 +13,9 @@
 namespace std {
 
 template <>
-struct std::formatter<omega::RabinPair> : std::formatter<std::string_view> {
+struct formatter<omega::RabinPair> : formatter<string_view> {
   auto format(const omega::RabinPair& p, format_context& ctx) const {
-    return std::format_to(ctx.out(), "L = {}\nR = {}\n", p.left, p.right);
+    return format_to(ctx.out(), "L = {}\nR = {}\n", p.left, p.right);
   }
 };
 
