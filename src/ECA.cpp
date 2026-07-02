@@ -457,6 +457,8 @@ std::unique_ptr<BuchiAutomaton> Pattern(int_type k, int_type n, const std::strin
     }
   }
 
+  M->num_edges = boost::num_edges(M->graph);
+
   dbg(OutputType::General, M->Print());
 
   return M;
