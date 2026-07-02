@@ -413,7 +413,8 @@ std::unique_ptr<BuchiAutomaton> Inequality(int_type k, int_pair pair) {
 //   p: the forbidden pattern (<0|1>+"*" where '*' repeats the last symbol forever)
 std::unique_ptr<BuchiAutomaton> Pattern(int_type k, int_type n, const std::string_view& p) {
   BOOST_ASSERT_MSG(p.length() >= 2, "Pattern 'p' must have at least two symbols");
-  BOOST_ASSERT_MSG(std::count(p.begin(), p.end(), '*') == 1 && p.back() == '*', "Pattern 'p' must have exactly one '*' which must be the last character");
+  BOOST_ASSERT_MSG(p.find_first_not_of("01*") == std::string_view::npos, "Pattern 'p' may only contain '0', '1', and '*'");
+  BOOST_ASSERT_MSG(std::count(p.begin(), p.end(), '*') == 1 && p.back() == '*', "Pattern 'p' must have exactly one '*' and must be the last character");
 
   auto M = std::make_unique<BuchiAutomaton>(std::exp2(k), p.length());
   auto label = boost::get(boost::edge_name, M->graph);
@@ -772,6 +773,9 @@ bool Cycle(int_type rule, int_type k) {
 // only if there exist k distinct configurations x_1, ..., x_k evolving to a
 // single configuration y after one application of the global map
 bool Predecessor(int_type rule, int_type k) {
+  BOOST_ASSERT_MSG(rule < 256, "Parameter 'rule' must be in the range [0, 255]");
+  BOOST_ASSERT_MSG(k >= 1, "Parameter 'k' must be at least 1");
+
   dbg(OutputType::General, std::print("# Predecessor({}, {})\n", rule, k));
 
   dbg(OutputType::General, std::print("# x0 -> y\n"));
