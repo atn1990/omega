@@ -121,7 +121,7 @@ test: $(LIB_OBJS) $(BUILDDIR)/test.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 log:
-	VERBOSE=3 ./test >& log
+	./test -- --verbose=3 >& log
 
 clean:
 	$(RM) -r build $(TGTS) batch
