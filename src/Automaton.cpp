@@ -38,7 +38,7 @@ void Automaton::Print(void) const {
   for (auto i = 0U; i < num_vertices; i++) {
     auto u = boost::vertex(i, graph);
 
-    dbg(OutputType::Outfile, std::print("{:{}} ({})\n", i, vertex_width, print_state(state[u])));
+    dbg(OutputType::Outfile, std::print("{:{}} ({})\n", i, vertex_width, state[u]));
 
     for (auto [e_itr, e_end] = boost::out_edges(u, graph); e_itr != e_end; ++e_itr) {
       auto v = boost::target(*e_itr, graph);

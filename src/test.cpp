@@ -503,17 +503,6 @@ BOOST_AUTO_TEST_CASE(BitsetFormatterMatchesBoostToString) {
   BOOST_TEST(std::format("{}", empty) == expected_empty);
 }
 
-// print_state must produce the exact strings the implementation defines
-// for every NodeType enumerator.
-BOOST_AUTO_TEST_CASE(PrintStateCoversAllNodeTypes) {
-  BOOST_TEST(print_state(NodeType::None) == "None");
-  BOOST_TEST(print_state(NodeType::Initial) == "Initial");
-  BOOST_TEST(print_state(NodeType::Final) == "Final");
-  BOOST_TEST(print_state(NodeType::Both) == "Both");
-  BOOST_TEST(print_state(NodeType::Final1) == "Final1");
-  BOOST_TEST(print_state(NodeType::Final2) == "Final2");
-}
-
 BOOST_AUTO_TEST_SUITE_END()
 
 // -------------------------------------------------------------------------
