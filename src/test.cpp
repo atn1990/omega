@@ -39,11 +39,12 @@ struct GlobalFixture {
       std::string arg = suite.argv[i];
       if (arg == flag) {
         if (i+1 < suite.argc) {
-          const char* value = suite.argv[++i];
+          const char* value = suite.argv[i+1];
           char* end = nullptr;
           const auto v = std::strtol(value, &end, 10);
           if (end != value && *end == '\0') {
             verbose = static_cast<int>(v);
+            i++;
           }
         }
       } else if (arg.rfind(flageq, 0) == 0) {
