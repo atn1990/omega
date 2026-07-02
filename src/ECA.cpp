@@ -663,7 +663,10 @@ bool Shift(int_type rule, int_type k, ShiftType shift) {
   }
 
   for (auto i = 0U; i < k; i++) {
-    M = Inequality(*M, {i, i+1});
+    for (auto j = i+1; j <= k; j++) {
+      dbg(OutputType::General, std::print("# x{} != x{}\n", i, j));
+      M = Inequality(*M, {i, j});
+    }
   }
 
   auto S = Shift(k+1, {0, k}, shift);

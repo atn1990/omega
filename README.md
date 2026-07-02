@@ -84,3 +84,19 @@ Using the graph representation of the automaton, simulate the automaton on `u`.
 Once `u` is exhausted, simulate the automaton on `v`, however, since `v` is repeated infinitely often, record the states visited along the way and stop when a cycle is found.
 
 The automaton accepts the input if there is a Rabin pair `(L, R)` such that the cycle `C` is disjoint from `L` and is not disjoint from `R`.
+
+## Classification of Elementary Cellular Automaton Rules
+
+The goal of this project is to classify the 256 elementary cellular automaton rules according to how they behave on several boolean properties.
+
+The rules `0` and `255` are nilpotent, meaning that they eventually map all configurations to a single configuration, either all `0`s or all `1`s respectively, and in some sense are equivalent to each other.
+
+The rule `204` is the identity, mapping any configuration to itself.
+The rule `51` is its complement, and in some sense these are equivalent to each other.
+They are bijective rules, meaning that they are both injective and surjective.
+
+### Examples of boolean properties:
+- Injectivity: Assuming `x_1` and `x_2` are not equal, does the rule map them to distinct configurations?
+- Surjectivity: For all `y`, is there an input `x` such that the rule maps `x` to `y`?
+- `k`-Cycles: Is there an input `x` that evolves to itself after `k` applications of the rule mapping?
+- `k`-Nilpotency: Do all inputs evolve to a fixed point after `k` applications of the rule mapping?
