@@ -550,7 +550,7 @@ void RabinAutomaton::Minimize() {
     dbg(OutputType::General, std::print("{:{}}:", "E", binary_digits(num_alphabet-1)));
 
     // equiv is the initial equivalence class at the start of the round
-    for (auto i = 0U; i < num_vertices; i++) {
+    for (auto i = 0UL; i < num_vertices; i++) {
       temp[i] = -1;
       prev[i] = equiv[i];
 
@@ -558,10 +558,10 @@ void RabinAutomaton::Minimize() {
     }
 
     auto width = binary_digits(num_alphabet-1);
-    for (auto s = 0U; s < num_alphabet; s++) {
+    for (auto s = 0UL; s < num_alphabet; s++) {
       dbg(OutputType::General, std::print("\n{:0{}b}:", s, width));
 
-      for (auto i = 0U; i < num_vertices; i++) {
+      for (auto i = 0UL; i < num_vertices; i++) {
         auto u = boost::vertex(i, graph);
 
         // Find all edges leaving the current vertex and check if any match
@@ -591,7 +591,7 @@ void RabinAutomaton::Minimize() {
       RabinTransitionMap map(num_vertices);
 
       equivalent = true;
-      for (auto j = 0U; j < num_vertices; j++) {
+      for (auto j = 0UL; j < num_vertices; j++) {
         auto itr = map.find({equiv[j], temp[j]});
 
         if (itr == map.end()) {
@@ -664,7 +664,7 @@ void RabinAutomaton::Minimize() {
     boost::dynamic_bitset<> L(states);
     boost::dynamic_bitset<> R(states);
 
-    for (auto j = 0U; j < num_vertices; j++) {
+    for (auto j = 0UL; j < num_vertices; j++) {
       if (equiv[j] == static_cast<int>(j)) {
         L.set(names[j], pair.left.test(j));
         R.set(names[j], pair.right.test(j));
