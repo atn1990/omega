@@ -651,6 +651,82 @@ BOOST_AUTO_TEST_CASE(InDegreeThree) {
   }
 }
 
+// Predecessor(rule, k) is true iff there exists a target configuration y --
+// which is neither the all-zero nor the all-one configuration (both excluded by
+// the forbidden-pattern filter "0*" / "1*" inside Predecessor) -- that has at
+// least k distinct preimages under one application of the global map.
+//
+// This mirrors the in-degree classes used above, but asks "at least k" rather
+// than "exactly k":
+//   - Constant rules 0 and 255 send every configuration onto a single image
+//     (all-zeros for 0, all-ones for 255). That sole image is exactly the
+//     configuration excluded by the filter, so no admissible y has any preimage
+//     and Predecessor is false for every k.
+//   - Boundary-invertible (bijective) rules have in-degree exactly 1 for every
+//     configuration, so an admissible y has one preimage: Predecessor holds for
+//     k = 1 but not k = 2 or 3.
+//       * 204 is the identity, 51 its complement (NOT centre)
+//       * 240 outputs the left neighbour, 60 outputs left XOR centre
+//   - Two-to-one rules have in-degree exactly 2 for every configuration, so
+//     Predecessor holds for k = 1 and k = 2 but not k = 3.
+//       * 170 outputs the right neighbour, 90 outputs left XOR right,
+//         150 outputs left XOR centre XOR right, 105 is the complement of 150
+BOOST_AUTO_TEST_CASE(PredecessorUniformClasses) {
+  // rule -> {Predecessor(rule, 1), Predecessor(rule, 2), Predecessor(rule, 3)}
+  std::map<int_type, std::tuple<bool, bool, bool>> expected = {
+    // constant rules: their only image is the excluded all-0 / all-1 config
+    {0,   {false, false, false}},
+    {255, {false, false, false}},
+    // bijective rules: in-degree 1 everywhere
+    {204, {true, false, false}},
+    {51,  {true, false, false}},
+    {60,  {true, false, false}},
+    {240, {true, false, false}},
+    // two-to-one rules: in-degree 2 everywhere
+    {90,  {true, true, false}},
+    {170, {true, true, false}},
+    {150, {true, true, false}},
+    {105, {true, true, false}},
+  };
+
+  for (auto [rule, result] : expected) {
+    auto [p1, p2, p3] = result;
+    BOOST_TEST(Predecessor(rule, 1) == p1, std::format("Predecessor({}, 1)", rule));
+    BOOST_TEST(Predecessor(rule, 2) == p2, std::format("Predecessor({}, 2)", rule));
+    BOOST_TEST(Predecessor(rule, 3) == p3, std::format("Predecessor({}, 3)", rule));
+  }
+}
+
+// Rules whose preimage count is non-uniform can drive some admissible target
+// configuration to three or more distinct preimages, so Predecessor holds at
+// k = 1, 2 and 3. Rule 1 (output 1 only on the all-zero neighbourhood) is the
+// smallest example: the configuration 0 0 0 0 1 1 1 1 ... already has exactly
+// three preimages (see the InDegree(1, 3) analysis above), and its neighbours
+// rules 2 and 3 behave the same way. Rule 110 -- the Turing-complete rule -- is
+// likewise richly non-uniform. None of these images are the excluded all-0 /
+// all-1 configurations.
+BOOST_AUTO_TEST_CASE(PredecessorNonUniform) {
+  for (int_type rule : {1, 2, 3, 110}) {
+    BOOST_TEST(Predecessor(rule, 1) == true, std::format("Predecessor({}, 1)", rule));
+    BOOST_TEST(Predecessor(rule, 2) == true, std::format("Predecessor({}, 2)", rule));
+    BOOST_TEST(Predecessor(rule, 3) == true, std::format("Predecessor({}, 3)", rule));
+  }
+}
+
+// A configuration with at least k preimages also has at least k-1 preimages, so
+// Predecessor(rule, k) must imply Predecessor(rule, k-1). Check this monotonic
+// staircase across a spread of rules covering each in-degree class.
+BOOST_AUTO_TEST_CASE(PredecessorMonotoneInK) {
+  for (int_type rule : {0, 204, 90, 110}) {
+    for (int_type k = 2; k <= 3; k++) {
+      if (Predecessor(rule, k)) {
+        BOOST_TEST(Predecessor(rule, k - 1) == true,
+                   std::format("Predecessor({}, {}) implies Predecessor({}, {})", rule, k, rule, k - 1));
+      }
+    }
+  }
+}
+
 BOOST_AUTO_TEST_CASE(ECATest1, * boost::unit_test::disabled()) {
   Run(110, 1, {});
 }
