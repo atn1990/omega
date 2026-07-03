@@ -6,6 +6,7 @@
 #include "ECA.h"
 #include "Util.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdint>
@@ -13,7 +14,6 @@
 #include <fstream>
 #include <list>
 #include <map>
-#include <optional>
 #include <print>
 #include <set>
 #include <string>
