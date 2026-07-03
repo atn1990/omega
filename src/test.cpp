@@ -30,7 +30,7 @@ extern int verbose;
 
 struct GlobalFixture {
   void setup() {
-    verbose = std::to_underlying(omega::OutputType::General);
+    verbose = std::to_underlying(omega::OutputType::Quiet);
 
     const std::string_view flag = "--verbose";
     const std::string_view flageq = "--verbose=";
