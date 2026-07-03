@@ -5,6 +5,7 @@
 
 #include "Util.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -15,7 +16,7 @@ enum class ShiftType {
   Right,
 };
 
-void Tabulate(std::optional<int_type>);
+void Tabulate(std::optional<int_type> = std::nullopt);
 void Canonical(int_type);
 void Minimal(int_type, int_type);
 void Run(int_type, int_type, const std::vector<std::string>&);

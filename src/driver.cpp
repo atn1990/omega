@@ -303,7 +303,7 @@ int main(int argc, char *argv[]) {
     ("tabulate",
      "Output Classification Table of Elementary Cellular Automaton")
     ("k",
-     opt::value<int>()->default_value(-1),
+     opt::value<int>()->default_value(1),
      "Parameter for Büchi Constructions")
     ("pattern",
      opt::value<std::string>(),
@@ -380,14 +380,18 @@ int main(int argc, char *argv[]) {
     filename = var_map["file"].as<std::vector<std::string>>().front();
     B = ReadBuchi(filename, map);
   } else {
-    auto k = var_map["k"].as<int>();
+    auto k = std::max(var_map["k"].as<int>(), 1);
 
     if (var_map.count("run")) {
-      Run(var_map["run"].as<int>(), std::max(k, 1), patterns);
+      Run(var_map["run"].as<int>(), k, patterns);
     } else if (var_map.count("dfa")) {
-      Minimal(var_map["dfa"].as<int>(), std::max(k, 1));
+      Minimal(var_map["dfa"].as<int>(), k);
     } else if (var_map.count("tabulate")) {
-      Tabulate(k != -1 ? std::optional<int_type>(k) : std::nullopt);
+      if (var_map["k"].defaulted()) {
+        Tabulate();
+      } else {
+        Tabulate(k);
+      }
     } else if (var_map.count("product")) {
       Intersection(var_map["file"].as<std::vector<std::string>>());
     } else if (var_map.count("union")) {
