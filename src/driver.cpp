@@ -382,9 +382,9 @@ int main(int argc, char *argv[]) {
     auto k = var_map["k"].as<int>();
 
     if (var_map.count("run")) {
-      Run(var_map["run"].as<int>(), k != -1 ? k : 1, patterns);
+      Run(var_map["run"].as<int>(), std::max(k, 1), patterns);
     } else if (var_map.count("dfa")) {
-      Minimal(var_map["dfa"].as<int>(), k != -1 ? k : 1);
+      Minimal(var_map["dfa"].as<int>(), std::max(k, 1));
     } else if (var_map.count("tabulate")) {
       Tabulate(k != -1 ? std::optional<int_type>(k) : std::nullopt);
     } else if (var_map.count("product")) {
