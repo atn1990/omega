@@ -935,6 +935,13 @@ bool InDegree(int_type rule, int_type k) {
 
   dbg(OutputType::General, R->Print());
 
+  // Minimizing before the universality check does not change the result
+  // (Universal() is invariant under language-preserving minimization), and it
+  // is a net performance loss here: Universal() only explores states reachable
+  // from vertex 0 and short-circuits on the first witnessing SCC, so it is
+  // cheap even on very large automata, whereas Minimize() processes the entire
+  // state set and its cost grows with size. Measured over every rule at k=1 and
+  // k=2 (sizes up to ~690k states), minimizing was slower on 100% of automata.
   // R->Minimize();
   // R->Clean();
   // R->Minimize();
@@ -1202,7 +1209,7 @@ void Run(int_type r, int_type k, const std::vector<std::string>& p) {
   std::print("\n");
 }
 
-void Tabulate(int_type k) {
+void Tabulate(std::optional<int_type> k) {
   std::vector<std::string> f0 = { "f0" };
   std::vector<std::string> f1 = { "f1" };
   std::vector<std::string> x;
@@ -1233,31 +1240,48 @@ void Tabulate(int_type k) {
     std::print("{:3}", i);
     std::print("  {:d}", Injective(i));
     std::print("  {:d}", Surjective(i));
-    // for (const auto& p : {y, z, f0, f1}) {
-    //   std::print("  {:d}", FixedPoint(i, k));
-    // }
-    for (auto j = 1; j <= 6; j++) {
-      std::print("  {:d}", Cycle(i, j));
+
+    if (k.has_value()) {
+      // for (const auto& p : {y, z, f0, f1}) {
+      //   std::print("  {:d}", FixedPoint(i, k.value(), p));
+      // }
+
+      std::print("  {:d}", Cycle(i, k.value()));
+      std::print("  {:d}", Nilpotent(i, k.value()));
+      std::print("  {:d}", InDegree(i, k.value()));
+      std::print("  {:d}", Predecessor(i, k.value()));
+      std::print("  {:d}", Shift(i, k.value(), ShiftType::Left));
+      std::print("  {:d}", Shift(i, k.value(), ShiftType::Right));
+    } else {
+      for (auto j = 1; j <= 6; j++) {
+        std::print("  {:d}", Cycle(i, j));
+      }
+
+      for (auto j = 1; j <= 4; j++) {
+        std::print("  {:d}", Nilpotent(i, j));
+      }
+
+      for (auto j = 1; j <= 3; j++) {
+        std::print("  {:d}", InDegree(i, j));
+      }
+
+      for (auto j = 1; j <= 4; j++) {
+        std::print("  {:d}", Predecessor(i, j));
+        // std::print("  {:d}", Predecessor(i, j, z));
+      }
+
+      for (auto j = 1; j <= 4; j++) {
+        std::print("  {:d}", Shift(i, j, ShiftType::Left));
+      }
+      for (auto j = 1; j <= 4; j++) {
+        std::print("  {:d}", Shift(i, j, ShiftType::Right));
+      }
+
+      // for (auto j = 1; j <= 4; j++) {
+      //   Minimal(i, j);
+      // }
     }
-    for (auto j = 1; j <= 4; j++) {
-      std::print("  {:d}", Nilpotent(i, j));
-    }
-    for (auto j = 1; j <= 3; j++) {
-      std::print("  {:d}", InDegree(i, j));
-    }
-    for (auto j = 1; j <= 4; j++) {
-      std::print("  {:d}", Predecessor(i, j));
-    }
-    // Predecessor(i, 3, z);
-    for (auto j = 1; j <= 4; j++) {
-      std::print("  {:d}", Shift(i, j, ShiftType::Left));
-    }
-    for (auto j = 1; j <= 4; j++) {
-      std::print("  {:d}", Shift(i, j, ShiftType::Right));
-    }
-    // for (auto j = 1; j <= 4; j++) {
-    //   Minimal(i, j);
-    // }
+
     std::print("\n");
   }
 }
