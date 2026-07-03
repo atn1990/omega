@@ -243,17 +243,15 @@ BOOST_AUTO_TEST_CASE(MinimizeIsIdempotent) {
   auto R = B.Determinize(m, opts);
   R->Minimize();
 
-  const auto v1 = R->num_vertices;
-  const auto e1 = R->num_edges;
-  const auto pairs1 = R->pairs;
+  const auto v = R->num_vertices;
+  const auto e = R->num_edges;
+  const auto pairs = R->pairs;
 
   R->Minimize();
 
-  BOOST_TEST(R->num_vertices == v1);
-  BOOST_TEST(R->num_edges == e1);
-  BOOST_CHECK_EQUAL_COLLECTIONS(
-      R->pairs.begin(), R->pairs.end(),
-      pairs1.begin(), pairs1.end());
+  BOOST_TEST(R->num_vertices == v);
+  BOOST_TEST(R->num_edges == e);
+  BOOST_CHECK_EQUAL_COLLECTIONS(R->pairs.begin(), R->pairs.end(), pairs.begin(), pairs.end());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
