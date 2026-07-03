@@ -6,6 +6,7 @@
 #include "ECA.h"
 #include "Util.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdint>
@@ -33,7 +34,7 @@ extern std::string dotfile;
 
 using namespace omega;
 
-// Read a "u:v" pair from infile (may be stdin) and parse the input.
+// Read a "u:v" pair from infile (may be stdin) and parse the input
 bool ReadUV(std::istream& stream,
             const uint32_t alphabet,
             std::string& U,
@@ -55,8 +56,7 @@ bool ReadUV(std::istream& stream,
   return true;
 }
 
-
-// Output a classifcation of the ECA from an input trace file.
+// Output a classification of the ECA from an input trace file
 void classify(const std::string& filename) {
   // maps a trace to the rules having that trace
   std::unordered_map<std::string, std::list<uint8_t>> map;
@@ -135,7 +135,7 @@ void classify(const std::string& filename) {
   file.close();
 }
 
-// Convert description of a Büchi automaton from a file.
+// Convert description of a Büchi automaton from a file
 std::unique_ptr<BuchiAutomaton> ReadBuchi(const std::string& filename, TransitionMap& map) {
   std::ifstream file(filename);
   if (file.fail()) {
@@ -239,7 +239,7 @@ std::unique_ptr<BuchiAutomaton> ReadBuchi(const std::string& filename, Transitio
   return B;
 }
 
-// Read two Büchi automata from a file and construct the product automaton.
+// Read two Büchi automata from a file and construct the product automaton
 void Intersection(const std::vector<std::string> &input) {
   TransitionMap map_A, map_B;
 
@@ -250,7 +250,7 @@ void Intersection(const std::vector<std::string> &input) {
   dbg(OutputType::Quiet, output->Print());
 }
 
-// Read two Büchi automata from a file and construct the union automaton.
+// Read two Büchi automata from a file and construct the union automaton
 void DisjointUnion(const std::vector<std::string> &input) {
   TransitionMap map_A, map_B;
 
@@ -262,8 +262,8 @@ void DisjointUnion(const std::vector<std::string> &input) {
 }
 
 void print_help(const char *name) {
-  std::print("Omega Version 1.8.0 2025/07/06\n");
-  std::print("Copyright (c) 2011-2025, Adrian Trejo Nuñez (atrejo@andrew.cmu.edu)\n\n");
+  std::print("Omega Version 1.9.0 2026/07/02\n");
+  std::print("Copyright (c) 2011-2026, Adrian Trejo Nuñez (atrejo@andrew.cmu.edu)\n\n");
   std::print("usage: {} [options] file\n", name);
 }
 
@@ -297,9 +297,6 @@ int main(int argc, char *argv[]) {
     ("run,r",
      opt::value<int>(),
      "Construct DeBruijn Elementary Cellular Automaton")
-    ("cycle",
-     opt::value<int>(),
-     "Construct a Büchi Automaton to Check for k-Cycles")
     ("dfa",
      opt::value<int>(),
      "Construct Minimal DeBruijn Automaton")
@@ -328,7 +325,7 @@ int main(int argc, char *argv[]) {
     //  "Number of Threads to Execute Concurrently")
     ("verbose,v",
      opt::value<int>(&verbose)->default_value(std::to_underlying(OutputType::General)),
-     "Verbosity Level\n  0: Quiet\n  1: General\n  2: Debug");
+     "Verbosity Level\n  0: Outfile\n  1: Quiet\n  2: General\n  3: Debug");
 
   // Allow user to type:
   //   > ./driver file.aut
@@ -383,14 +380,18 @@ int main(int argc, char *argv[]) {
     filename = var_map["file"].as<std::vector<std::string>>().front();
     B = ReadBuchi(filename, map);
   } else {
-    if (var_map.count("cycle")) {
-      Cycle(var_map["cycle"].as<int>(), var_map["k"].as<int>());
-    } else if (var_map.count("run")) {
-      Run(var_map["run"].as<int>(), var_map["k"].as<int>(), patterns);
+    auto k = std::max(var_map["k"].as<int>(), 1);
+
+    if (var_map.count("run")) {
+      Run(var_map["run"].as<int>(), k, patterns);
     } else if (var_map.count("dfa")) {
-      Minimal(var_map["dfa"].as<int>(), var_map["k"].as<int>());
+      Minimal(var_map["dfa"].as<int>(), k);
     } else if (var_map.count("tabulate")) {
-      Tabulate(var_map["k"].as<int>());
+      if (var_map["k"].defaulted()) {
+        Tabulate();
+      } else {
+        Tabulate(k);
+      }
     } else if (var_map.count("product")) {
       Intersection(var_map["file"].as<std::vector<std::string>>());
     } else if (var_map.count("union")) {

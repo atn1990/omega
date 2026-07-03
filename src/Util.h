@@ -103,7 +103,7 @@ constexpr int_type compose_3(int_type x1, int_type x2, int_type x3) {
 }
 
 #ifdef DEBUG_BUILD
-#  define dbg(N, x) if (verbose > std::to_underlying(N)) { x; }
+#  define dbg(N, x) if (verbose >= std::to_underlying(N)) { x; }
 #else
 #  define dbg(N, x)
 #endif

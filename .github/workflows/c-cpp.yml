@@ -61,6 +61,6 @@ jobs:
       - name: make
         run: make CC="$CC" CXX="$CXX"
       - name: driver
-        run: ./driver examples/buechi01.aut --verbose=2
+        run: ./driver examples/buechi01.aut --verbose=1
       - name: test
-        run: ./test -- --verbose=2
+        run: ./test -- --verbose=1
