@@ -71,7 +71,19 @@ CXXFLAGS = --std=c++23 -Wall -Wextra -Wno-unused-variable -Wno-unused-parameter 
 # the objects referencing them, causing undefined-reference errors
 LDFLAGS = $(BOOST_LDFLAGS)
 
-LDLIBS = -lboost_program_options -lboost_stacktrace_basic -lboost_stacktrace_dump
+# Boost 1.92+ split stacktrace frame collection into libboost_stacktrace_dump;
+# older releases (e.g. Ubuntu's libboost-all-dev) include it in
+# libboost_stacktrace_basic. Probe the linker so builds work with both.
+ifndef BOOST_STACKTRACE_DUMP
+BOOST_STACKTRACE_DUMP := $(shell tmp=$$(mktemp) && { \
+  printf 'int main(){return 0;}\n' | \
+    $(CXX) -x c++ - $(LDFLAGS) -lboost_stacktrace_dump -o "$$tmp" >/dev/null 2>&1 && \
+    printf '%s' -lboost_stacktrace_dump; \
+  rm -f "$$tmp"; \
+})
+endif
+
+LDLIBS = -lboost_program_options -lboost_stacktrace_basic $(BOOST_STACKTRACE_DUMP)
 
          # -fsanitize=thread,undefined,integer,nullability,safe-stack \
          # -fsanitize-recover=all \
