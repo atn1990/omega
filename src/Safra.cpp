@@ -3,15 +3,20 @@
 //   core of Safra's determinization algorithm.
 
 #include "Safra.h"
-#include "Util.h"
 
-#include <ostream>
+#include <boost/dynamic_bitset.hpp>
+#include <boost/functional/hash.hpp>
+#include <cstddef>
+#include <ios>
 #include <iterator>
 #include <memory>
+#include <ostream>
+#include <stdexcept>
+#include <string>
 #include <utility>
-#include <vector>
 
-#include <boost/functional/hash.hpp>
+#include "Automaton.h"
+#include "Util.h"
 
 namespace omega {
 
@@ -32,9 +37,15 @@ struct hash_block_sink {
     boost::hash_combine(*seed, block);
     return *this;
   }
-  hash_block_sink& operator*() { return *this; }
-  hash_block_sink& operator++() { return *this; }
-  hash_block_sink operator++(int) { return *this; }
+  hash_block_sink& operator*() {
+    return *this;
+  }
+  hash_block_sink& operator++() {
+    return *this;
+  }
+  hash_block_sink operator++(int) {
+    return *this;
+  }
 };
 
 // Hashes a dynamic_bitset by combining its underlying blocks plus the logical
@@ -48,15 +59,16 @@ void hash_bitset(size_t& seed, const boost::dynamic_bitset<>& bs) {
   boost::to_block_range(bs, hash_block_sink{&seed});
 }
 
-} // namespace
+}  // namespace
 
 // SafraNode constructor
 // Assigns a node the first unallocated name in the tree.
-SafraNode::SafraNode(const boost::dynamic_bitset<>& label, boost::dynamic_bitset<>& names)
-  : label(label) {
+SafraNode::SafraNode(const boost::dynamic_bitset<>& label,
+                     boost::dynamic_bitset<>& names)
+    : label(label) {
   for (auto i = 0U; i < names.size(); i += 2) {
     if (!names[i]) {
-      name = i/2;
+      name = i / 2;
       names.set(i);
 
       return;
@@ -67,9 +79,9 @@ SafraNode::SafraNode(const boost::dynamic_bitset<>& label, boost::dynamic_bitset
   throw std::runtime_error("No free name available for SafraNode");
 }
 
-
 // SafraNode copy constructor
-SafraNode::SafraNode(const SafraNode& node) : name(node.name), marked(node.marked), label(node.label) {
+SafraNode::SafraNode(const SafraNode& node)
+    : name(node.name), marked(node.marked), label(node.label) {
   // make a separate copy of each child node
   for (auto& child : node.children) {
     children.emplace_back(std::make_unique<SafraNode>(*child));
@@ -112,7 +124,6 @@ void SafraNode::Update(const TransitionMap& map, int_type symbol) {
     child->Update(map, symbol);
   }
 }
-
 
 // Add a new child if the the label intersects the set of final states.
 // Pass the set of names to correctly keep track of which names are in use.
@@ -200,9 +211,9 @@ void SafraNode::KillEmpty() {
 // Merge child nodes with their parent if the Safra conditions are met.
 size_t SafraNode::VerticalMerge(boost::dynamic_bitset<>& names) {
   size_t num_nodes = 1;
-  names.set(2*name);
+  names.set(2 * name);
   if (marked) {
-    names.set(2*name+1);
+    names.set(2 * name + 1);
   }
 
   boost::dynamic_bitset<> set(label.size());
@@ -215,7 +226,7 @@ size_t SafraNode::VerticalMerge(boost::dynamic_bitset<>& names) {
   // all descendants and mark the parent node.
   if (set == label) {
     marked = true;
-    names.set(2*name+1);
+    names.set(2 * name + 1);
 
     // The destructor will take care of the descendants.
     children.clear();
@@ -229,7 +240,7 @@ size_t SafraNode::VerticalMerge(boost::dynamic_bitset<>& names) {
 }
 
 void SafraNode::PrintNode(std::ostream& os, int level) const {
-  std::string indent(2*level, ' ');
+  std::string indent(2 * level, ' ');
   os << indent << "Name:  " << name << "\n";
   os << indent << "Marked:  " << std::boolalpha << marked << "\n";
   os << indent << "Label:  " << label << '\n';
@@ -239,7 +250,7 @@ void SafraNode::PrintNode(std::ostream& os, int level) const {
   }
 
   for (auto& child : children) {
-    child->PrintNode(os, level+1);
+    child->PrintNode(os, level + 1);
   }
 
   os << std::endl;
@@ -290,11 +301,10 @@ bool SafraNode::operator!=(const SafraNode& other) const {
 //
 // For an integer i, names[2i] is set if the name is taken in the tree and
 // names[2i+1] is set if the corresponding node is also marked.
-SafraTree::SafraTree(
-  int_type num_states,
-  const boost::dynamic_bitset<>& initial_states,
-  const boost::dynamic_bitset<>& final_states)
-  : names(4 * num_states) {
+SafraTree::SafraTree(int_type num_states,
+                     const boost::dynamic_bitset<>& initial_states,
+                     const boost::dynamic_bitset<>& final_states)
+    : names(4 * num_states) {
   root = std::make_unique<SafraNode>(initial_states, names);
   num_nodes = 1;
 
@@ -308,7 +318,7 @@ SafraTree::SafraTree(
     names.set(2 * root->name + 1);
   } else if (initial_states.intersects(final_states)) {
     auto child =
-      std::make_unique<SafraNode>(initial_states & final_states, names);
+        std::make_unique<SafraNode>(initial_states & final_states, names);
     child->marked = true;
     names.set(2 * child->name + 1);
     root->children.emplace_back(std::move(child));
@@ -324,7 +334,11 @@ SafraTree::SafraTree(const SafraTree& T) {
   num_nodes = T.num_nodes;
 }
 
-SafraTree::SafraTree(SafraTree&& T) : root(std::move(T.root)), names(std::move(T.names)), index(T.index), num_nodes(T.num_nodes) {}
+SafraTree::SafraTree(SafraTree&& T)
+    : root(std::move(T.root)),
+      names(std::move(T.names)),
+      index(T.index),
+      num_nodes(T.num_nodes) {}
 
 void SafraTree::Unmark() {
   root->Unmark();
@@ -417,4 +431,4 @@ size_t SafraTree::hash_value() const {
   return seed;
 }
 
-} // namespace omega
+}  // namespace omega

@@ -2,34 +2,50 @@
 // *  Library to construct and manipulate Rabin automata.
 
 #include "RabinAutomaton.h"
-#include "Util.h"
 
-#include <cstdio>
-#include <functional>
-#include <iostream>
-
+#include <boost/assert.hpp>
+#include <boost/dynamic_bitset.hpp>
 #include <boost/graph/strong_components.hpp>
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <format>
+#include <functional>
+#include <ostream>
+#include <print>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include "Automaton.h"
+#include "Debug.h"
+#include "Util.h"
 
 namespace std {
 
 template <>
-struct formatter<omega::RabinPair> : formatter<string_view> {
+struct formatter<omega::RabinPair> {
+  constexpr auto parse(format_parse_context& ctx) {
+    return ctx.begin();
+  }
+
   auto format(const omega::RabinPair& p, format_context& ctx) const {
     return format_to(ctx.out(), "L = {}\nR = {}\n", p.left, p.right);
   }
 };
 
-} // namespace std
+}  // namespace std
 
 namespace omega {
 
 std::ostream& operator<<(std::ostream& os, const RabinPair& p) {
-  os << "L = " << p.left << "\nR = " << p.right << "\n\n";
+  os << std::format("{}\n", p);
   return os;
 }
 
 RabinAutomaton::RabinAutomaton(size_type alphabet, size_type vertices)
-  : Automaton(alphabet, vertices) {}
+    : Automaton(alphabet, vertices) {}
 
 // Build the underlying transition graph from a deterministic transition
 // function represented as a dense, row-major table indexed by
@@ -37,10 +53,10 @@ RabinAutomaton::RabinAutomaton(size_type alphabet, size_type vertices)
 void RabinAutomaton::Init(const std::vector<int_type>& transitions) {
   BOOST_ASSERT(transitions.size() == num_vertices * num_alphabet);
 
-  const auto vertex_width = decimal_digits(num_vertices-1);
-  const auto symbol_width = decimal_digits(num_alphabet-1);
+  const auto vertex_width = decimal_digits(num_vertices - 1);
+  const auto symbol_width = decimal_digits(num_alphabet - 1);
 
-  dbg(OutputType::Quiet, std::print("# TRANSITIONS\n"));
+  DBG(OutputType::Quiet, std::print("# TRANSITIONS\n"));
 
   auto label = boost::get(boost::edge_name, graph);
 
@@ -48,7 +64,9 @@ void RabinAutomaton::Init(const std::vector<int_type>& transitions) {
   for (auto i = 0UL; i < num_vertices; i++) {
     for (auto j = 0UL; j < num_alphabet; j++) {
       auto tgt = transitions[i * num_alphabet + j];
-      dbg(OutputType::Quiet, std::print("({:{}}, {:{}})  -->  {:{}}\n", i, vertex_width, j, symbol_width, tgt, vertex_width));
+      DBG(OutputType::Quiet,
+          std::print("({:{}}, {:{}})  -->  {:{}}\n", i, vertex_width, j,
+                     symbol_width, tgt, vertex_width));
 
       auto [e, b] = boost::add_edge(i, tgt, graph);
       label[e] = j;
@@ -68,15 +86,15 @@ void RabinAutomaton::Print() const {
 }
 
 /**
-  * Tests an input string of the form uv* for acceptance, where u is an initial
-  * transient segment and v is repeated infinitely often.
-  *
-  * The initial transient segment defines a path in the automaton starting from
-  * the initial state. The repeating segment starts a walk in the graph until a
-  * cycle is found. If the cycle intersects some Rabin condition, then the
-  * input is accepted.
-  *
-  * TODO: Modify strings to be comma separated to accommodate larger alphabets.
+ * Tests an input string of the form uv* for acceptance, where u is an initial
+ * transient segment and v is repeated infinitely often.
+ *
+ * The initial transient segment defines a path in the automaton starting from
+ * the initial state. The repeating segment starts a walk in the graph until a
+ * cycle is found. If the cycle intersects some Rabin condition, then the
+ * input is accepted.
+ *
+ * TODO: Modify strings to be comma separated to accommodate larger alphabets.
  **/
 void RabinAutomaton::TestUV(const std::string& U, const std::string& V) {
   // start with the initial state
@@ -90,12 +108,12 @@ void RabinAutomaton::TestUV(const std::string& U, const std::string& V) {
     auto symbol = c - '0';
 
     // find edges out of current vertex and check if one matches input symbol
-    for (auto [e_itr, e_end] = boost::out_edges(v, graph);
-         e_itr != e_end; ++e_itr) {
+    for (auto [e_itr, e_end] = boost::out_edges(v, graph); e_itr != e_end;
+         ++e_itr) {
       // if a matching edge is found, update current vertex to target of edge
       if (symbol == label[*e_itr]) {
         t = boost::target(*e_itr, graph);
-        dbg(OutputType::Quiet, std::print("({}, {})  ->  {}\n", v, symbol, t));
+        DBG(OutputType::Quiet, std::print("({}, {})  ->  {}\n", v, symbol, t));
         v = t;
 
         break;
@@ -109,15 +127,16 @@ void RabinAutomaton::TestUV(const std::string& U, const std::string& V) {
   // to determine if computation has entered a cycle
   std::vector<graph_t::vertex_descriptor> vertices;
 
-  std::unordered_map<std::pair<graph_t::vertex_descriptor, size_t>, size_t> visited;
+  std::unordered_map<std::pair<graph_t::vertex_descriptor, size_t>, size_t>
+      visited;
 
   // since V is repeated infinitely often, loop across V and reset i to the
   // beginning when the end is reached until a cycle is found
 
   bool has_cycle = false;
   for (auto i = 0UL; !has_cycle; i = (i + 1) % V.length()) {
-    for (auto [e_itr, e_end] = boost::out_edges(v, graph);
-         e_itr != e_end; ++e_itr) {
+    for (auto [e_itr, e_end] = boost::out_edges(v, graph); e_itr != e_end;
+         ++e_itr) {
       uint32_t symbol = V[i] - '0';
 
       // when a matching edge is found, check if computation is in a cycle
@@ -133,13 +152,14 @@ void RabinAutomaton::TestUV(const std::string& U, const std::string& V) {
       auto [itr, inserted] = visited.insert({{v, i}, vertices.size()});
 
       t = boost::target(*e_itr, graph);
-      dbg(OutputType::Quiet, std::print("({}, {})  ->  {} ({})\n", v, symbol, t, i));
+      DBG(OutputType::Quiet,
+          std::print("({}, {})  ->  {} ({})\n", v, symbol, t, i));
       v = t;
 
       if (inserted) {
         vertices.push_back(v);
-        assert(
-            vertices.size() <= (num_vertices * num_alphabet + 1) * V.length());
+        assert(vertices.size() <=
+               (num_vertices * num_alphabet + 1) * V.length());
       } else {
         // If the pair (v, i) is not new, then the mapped value is the index
         // where it first appears in the vertex list.
@@ -151,7 +171,8 @@ void RabinAutomaton::TestUV(const std::string& U, const std::string& V) {
     }
   }
 
-  dbg(OutputType::Quiet, std::print("# Cycle found (transient = {})\n", vertices.size() - V.length()));
+  DBG(OutputType::Quiet, std::print("# Cycle found (transient = {})\n",
+                                    vertices.size() - V.length()));
 
   // store cycle in a bitset for comparison against Rabin condition
   boost::dynamic_bitset<> cycle(num_vertices);
@@ -160,10 +181,10 @@ void RabinAutomaton::TestUV(const std::string& U, const std::string& V) {
   // the tail of the vertex list, beginning from start is part of a cycle
   for (auto i = start; i < vertices.size(); i++) {
     cycle.set(index[vertices[i]]);
-    dbg(OutputType::Quiet, std::print("{}  ", vertices[i]));
+    DBG(OutputType::Quiet, std::print("{}  ", vertices[i]));
   }
 
-  dbg(OutputType::Quiet, std::print("\n{}\n", cycle));
+  DBG(OutputType::Quiet, std::print("\n{}\n", cycle));
 
   // once the cycle stored in a bitset, iterate through Rabin pairs and look
   // for L and R such that L is disjoint from C and R is non-disjoint from C
@@ -171,7 +192,7 @@ void RabinAutomaton::TestUV(const std::string& U, const std::string& V) {
     if ((pair.left & cycle).none() && (pair.right & cycle).any()) {
       std::print("Input accepted\n");
 
-      dbg(OutputType::Quiet, std::print("{}\n", pair));
+      DBG(OutputType::Quiet, std::print("{}\n", pair));
       return;
     }
   }
@@ -181,14 +202,14 @@ void RabinAutomaton::TestUV(const std::string& U, const std::string& V) {
 }
 
 /**
-  * Removes useless or redundant Rabin pairs. A Rabin pair (L, R) may be
-  * deleted if after removing all vertices of L, there is no non-trivial
-  * strongly connected component intersecting R.
+ * Removes useless or redundant Rabin pairs. A Rabin pair (L, R) may be
+ * deleted if after removing all vertices of L, there is no non-trivial
+ * strongly connected component intersecting R.
  **/
 void RabinAutomaton::Clean() {
-  dbg(OutputType::Quiet, std::print("# Clean\n\n"));
+  DBG(OutputType::Quiet, std::print("# Clean\n\n"));
 
-  const auto width = decimal_digits(num_vertices-1);
+  const auto width = decimal_digits(num_vertices - 1);
   auto pair = pairs.begin();
   while (pair != pairs.end()) {
     graph_t H(graph);
@@ -199,7 +220,7 @@ void RabinAutomaton::Clean() {
       boost::clear_vertex(boost::vertex(i, H), H);
     }
 
-    dbg(OutputType::General, std::print("{}\n", *pair));
+    DBG(OutputType::General, std::print("{}\n", *pair));
 
     // Compute the strongly connected components of the resulting graph to see
     // if R intersects a non-trivial component
@@ -214,7 +235,9 @@ void RabinAutomaton::Clean() {
     for (const auto& list : component_lists) {
       for (const auto& u : list) {
         auto index_u = index[u];
-        dbg(OutputType::General, std::print("component({:{}})  =  {:{}}", index_u, width, component[index_u], width));
+        DBG(OutputType::General,
+            std::print("component({:{}})  =  {:{}}", index_u, width,
+                       component[index_u], width));
 
         // A component with a single vertex is trivial unless the vertex has
         // self-loop.
@@ -230,14 +253,15 @@ void RabinAutomaton::Clean() {
       }
     }
 
-    dbg(OutputType::General, std::print("\n"));
+    DBG(OutputType::General, std::print("\n"));
 
     // if a vertex in R lies in a strongly connected component, it may lie
     // on a cycle for some input
 
     bool trivial = true;
     for (auto i : dynamic_bitset_iterator(pair->right)) {
-      dbg(OutputType::General, std::print("component({:{}})  =  {:{}}", i, width, component[i], width));
+      DBG(OutputType::General, std::print("component({:{}})  =  {:{}}", i,
+                                          width, component[i], width));
 
       if (component[i] != TRIVIAL) {
         trivial = false;
@@ -246,7 +270,7 @@ void RabinAutomaton::Clean() {
       }
     }
 
-    dbg(OutputType::General, std::print("\n"));
+    DBG(OutputType::General, std::print("\n"));
 
     // R does not intersect a non-trivial strongly connected component
     if (trivial) {
@@ -256,7 +280,7 @@ void RabinAutomaton::Clean() {
     }
   }
 
-  dbg(OutputType::Quiet, Print());
+  DBG(OutputType::Quiet, Print());
 }
 
 // An automaton is universal if the language of the complement is empty.
@@ -278,7 +302,7 @@ void RabinAutomaton::Clean() {
 // filtered view of the graph) so that the indices always line up with the
 // bitsets stored in the Rabin pairs.
 bool RabinAutomaton::Universal() {
-  dbg(OutputType::General, std::print("# Universal()\n\n"));
+  DBG(OutputType::General, std::print("# Universal()\n\n"));
 
   auto index = boost::get(boost::vertex_index, graph);
 
@@ -291,7 +315,7 @@ bool RabinAutomaton::Universal() {
   std::vector<int_type> out_begin(n + 1, 0);
   for (int_type v = 0; v < n; v++) {
     out_begin[v + 1] =
-      out_begin[v] + boost::out_degree(boost::vertex(v, graph), graph);
+        out_begin[v] + boost::out_degree(boost::vertex(v, graph), graph);
   }
 
   std::vector<int_type> targets(out_begin[n]);
@@ -327,83 +351,84 @@ bool RabinAutomaton::Universal() {
   // Iterative Tarjan restricted to the active vertices and the edges between
   // them. Collects the strongly connected components into `comps`.
   auto strong_components_active =
-    [&](const boost::dynamic_bitset<>& active,
-        std::vector<std::vector<int_type>>& comps) {
-    comps.clear();
-    ++epoch;
-    int_type counter = 0;
+      [&](const boost::dynamic_bitset<>& active,
+          std::vector<std::vector<int_type>>& comps) {
+        comps.clear();
+        ++epoch;
+        int_type counter = 0;
 
-    for (auto root : dynamic_bitset_iterator(active)) {
-      if (stamp[root] == epoch) {
-        continue;
-      }
-
-      dfs_stack.clear();
-      ei_stack.clear();
-      dfs_stack.push_back(root);
-      ei_stack.push_back(out_begin[root]);
-      stamp[root] = epoch;
-      ord[root] = low[root] = counter++;
-      scc_stack.push_back(root);
-      onstack.set(root);
-
-      while (!dfs_stack.empty()) {
-        auto v = dfs_stack.back();
-        auto ei = ei_stack.back();
-        bool descended = false;
-
-        while (ei < out_begin[v + 1]) {
-          auto w = targets[ei++];
-          if (!active[w]) {
+        for (auto root : dynamic_bitset_iterator(active)) {
+          if (stamp[root] == epoch) {
             continue;
           }
-          if (stamp[w] != epoch) {
-            ei_stack.back() = ei;
-            stamp[w] = epoch;
-            ord[w] = low[w] = counter++;
-            scc_stack.push_back(w);
-            onstack.set(w);
-            dfs_stack.push_back(w);
-            ei_stack.push_back(out_begin[w]);
-            descended = true;
-            break;
-          } else if (onstack[w] && ord[w] < low[v]) {
-            low[v] = ord[w];
+
+          dfs_stack.clear();
+          ei_stack.clear();
+          dfs_stack.push_back(root);
+          ei_stack.push_back(out_begin[root]);
+          stamp[root] = epoch;
+          ord[root] = low[root] = counter++;
+          scc_stack.push_back(root);
+          onstack.set(root);
+
+          while (!dfs_stack.empty()) {
+            auto v = dfs_stack.back();
+            auto ei = ei_stack.back();
+            bool descended = false;
+
+            while (ei < out_begin[v + 1]) {
+              auto w = targets[ei++];
+              if (!active[w]) {
+                continue;
+              }
+              if (stamp[w] != epoch) {
+                ei_stack.back() = ei;
+                stamp[w] = epoch;
+                ord[w] = low[w] = counter++;
+                scc_stack.push_back(w);
+                onstack.set(w);
+                dfs_stack.push_back(w);
+                ei_stack.push_back(out_begin[w]);
+                descended = true;
+                break;
+              } else if (onstack[w] && ord[w] < low[v]) {
+                low[v] = ord[w];
+              }
+            }
+
+            if (descended) {
+              continue;
+            }
+
+            // v is fully explored: close its SCC if it is a root, then
+            // backtrack.
+            if (low[v] == ord[v]) {
+              std::vector<int_type> component;
+              int_type w;
+              do {
+                w = scc_stack.back();
+                scc_stack.pop_back();
+                onstack.reset(w);
+                component.push_back(w);
+              } while (w != v);
+              comps.push_back(std::move(component));
+            }
+
+            dfs_stack.pop_back();
+            ei_stack.pop_back();
+            if (!dfs_stack.empty()) {
+              auto p = dfs_stack.back();
+              if (low[v] < low[p]) {
+                low[p] = low[v];
+              }
+            }
           }
         }
-
-        if (descended) {
-          continue;
-        }
-
-        // v is fully explored: close its SCC if it is a root, then backtrack.
-        if (low[v] == ord[v]) {
-          std::vector<int_type> component;
-          int_type w;
-          do {
-            w = scc_stack.back();
-            scc_stack.pop_back();
-            onstack.reset(w);
-            component.push_back(w);
-          } while (w != v);
-          comps.push_back(std::move(component));
-        }
-
-        dfs_stack.pop_back();
-        ei_stack.pop_back();
-        if (!dfs_stack.empty()) {
-          auto p = dfs_stack.back();
-          if (low[v] < low[p]) {
-            low[p] = low[v];
-          }
-        }
-      }
-    }
-  };
+      };
 
   // Recursive Streett emptiness test on the set of active vertices.
   std::function<bool(const boost::dynamic_bitset<>&)> non_empty =
-    [&](const boost::dynamic_bitset<>& active) -> bool {
+      [&](const boost::dynamic_bitset<>& active) -> bool {
     if (active.none()) {
       return false;
     }
@@ -470,9 +495,11 @@ bool RabinAutomaton::Universal() {
   auto universal = !non_empty(reachable);
 
   if (universal) {
-    dbg(OutputType::General, std::print("The language of the complement automaton is empty\n"));
+    DBG(OutputType::General,
+        std::print("The language of the complement automaton is empty\n"));
   } else {
-    dbg(OutputType::General, std::print("The language of the complement automaton is not empty\n"));
+    DBG(OutputType::General,
+        std::print("The language of the complement automaton is not empty\n"));
   }
 
   return universal;
@@ -496,18 +523,16 @@ void RabinAutomaton::Minimize() {
   for (auto j = 0UL; j < pairs.size(); j++, itr++) {
     for (auto i = 0UL; i < num_vertices; i++) {
       if (itr->left[i]) {
-        table[i].set(2*j);
+        table[i].set(2 * j);
       } else if (itr->right[i]) {
-        table[i].set(2*j+1);
+        table[i].set(2 * j + 1);
       }
     }
   }
 
-  dbg(OutputType::General, printf("# Minimize()\n\n"));
+  DBG(OutputType::General, printf("# Minimize()\n\n"));
 
-  const auto width = decimal_digits(num_vertices-1);
-  char fmt[MAXLINE];
-  std::snprintf(fmt, MAXLINE, "%%%dzd  index = %%%dd  table = ", width, width);
+  const auto width = decimal_digits(num_vertices - 1);
 
   std::vector<int> equiv(num_vertices);
 
@@ -523,18 +548,20 @@ void RabinAutomaton::Minimize() {
       // This table already exists.
       equiv[i] = itr->second;
 
-      dbg(OutputType::General, std::print("{:{}}  index = {:{}}  table = {}\n", i, width, equiv[i], width, s));
+      DBG(OutputType::General, std::print("{:{}}  index = {:{}}  table = {}\n",
+                                          i, width, equiv[i], width, s));
     } else {
       // Store the bitset and make the i-th index the representative.
       sets.insert({s, i});
       equiv[i] = i;
 
-      dbg(OutputType::General, std::print("{:{}}  index = {:{}}  table = {} (*)\n", i, width, equiv[i], width, s));
+      DBG(OutputType::General,
+          std::print("{:{}}  index = {:{}}  table = {} (*)\n", i, width,
+                     equiv[i], width, s));
     }
   }
 
-  dbg(OutputType::General, std::print("\n"));
-  std::snprintf(fmt, MAXLINE, "  %%%dd", decimal_digits(num_vertices));
+  DBG(OutputType::General, std::print("\n"));
 
   // std::vector<int> E0(num_vertices);
   std::vector<int> prev(num_vertices);
@@ -551,27 +578,28 @@ void RabinAutomaton::Minimize() {
   while (!equivalent) {
     rounds++;
 
-    dbg(OutputType::General, std::print("{:{}}:", "E", binary_digits(num_alphabet-1)));
+    DBG(OutputType::General,
+        std::print("{:{}}:", "E", binary_digits(num_alphabet - 1)));
 
     // equiv is the initial equivalence class at the start of the round
     for (auto i = 0UL; i < num_vertices; i++) {
       temp[i] = -1;
       prev[i] = equiv[i];
 
-      dbg(OutputType::General, std::print("  {:{}}", prev[i], width));
+      DBG(OutputType::General, std::print("  {:{}}", prev[i], width));
     }
 
-    auto width = binary_digits(num_alphabet-1);
+    auto width = binary_digits(num_alphabet - 1);
     for (auto s = 0UL; s < num_alphabet; s++) {
-      dbg(OutputType::General, std::print("\n{:0{}b}:", s, width));
+      DBG(OutputType::General, std::print("\n{:0{}b}:", s, width));
 
       for (auto i = 0UL; i < num_vertices; i++) {
         auto u = boost::vertex(i, graph);
 
         // Find all edges leaving the current vertex and check if any match
         // the current input symbol.
-        for (auto [e_itr, e_end] = boost::out_edges(u, graph);
-             e_itr != e_end; ++e_itr) {
+        for (auto [e_itr, e_end] = boost::out_edges(u, graph); e_itr != e_end;
+             ++e_itr) {
           auto v = boost::target(*e_itr, graph);
 
           if (s != label[*e_itr]) {
@@ -586,10 +614,11 @@ void RabinAutomaton::Minimize() {
           break;
         }
 
-        dbg(OutputType::General, std::print("  {:{}}", temp[i], width));
+        DBG(OutputType::General, std::print("  {:{}}", temp[i], width));
       }
 
-      dbg(OutputType::General, std::print("\n{:{}}:", "*", binary_digits(num_alphabet-1)));
+      DBG(OutputType::General,
+          std::print("\n{:{}}:", "*", binary_digits(num_alphabet - 1)));
 
       size_t current = 0;
       RabinTransitionMap map(num_vertices);
@@ -613,20 +642,21 @@ void RabinAutomaton::Minimize() {
           equivalent = false;
         }
 
-        dbg(OutputType::General, std::print("  {:{}}", equiv[j], width));
+        DBG(OutputType::General, std::print("  {:{}}", equiv[j], width));
       }
 
       states = map.size();
     }
 
-    dbg(OutputType::General, std::print("\n\n"));
+    DBG(OutputType::General, std::print("\n\n"));
   }
 
-  dbg(OutputType::Quiet, std::print("# Rounds  {}\n", rounds));
+  DBG(OutputType::Quiet, std::print("# Rounds  {}\n", rounds));
 
   // once behavioral equivalence is computed, merge equivalent states
   if (states == num_vertices) {
-    dbg(OutputType::General, std::print("# All states behaviorally unique\n\n"));
+    DBG(OutputType::General,
+        std::print("# All states behaviorally unique\n\n"));
     return;
   }
 
@@ -641,8 +671,8 @@ void RabinAutomaton::Minimize() {
     }
 
     auto u = boost::vertex(i, graph);
-    for (auto [e_itr, e_end] = boost::out_edges(u, graph);
-         e_itr != e_end; ++e_itr) {
+    for (auto [e_itr, e_end] = boost::out_edges(u, graph); e_itr != e_end;
+         ++e_itr) {
       auto v = boost::target(*e_itr, graph);
       auto k = index[v];
 
@@ -659,7 +689,8 @@ void RabinAutomaton::Minimize() {
     }
   }
 
-  dbg(OutputType::General, std::print("# States removed  {}\n\n", num_vertices-states));
+  DBG(OutputType::General,
+      std::print("# States removed  {}\n\n", num_vertices - states));
 
   graph = H;
 
@@ -682,7 +713,7 @@ void RabinAutomaton::Minimize() {
   num_vertices = states;
   num_edges = boost::num_edges(graph);
 
-  dbg(OutputType::Quiet, Print());
+  DBG(OutputType::Quiet, Print());
 }
 
-} // namespace omega
+}  // namespace omega

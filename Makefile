@@ -2,8 +2,8 @@
 #
 #   make BUILD=release
 #
-# Debug builds are unoptimized, carry debug info, and define DEBUG_BUILD to
-# enable the dbg() logging macros
+# Debug builds are unoptimized, carry debug info, and define OMEGA_DEBUG to
+# enable the DBG() logging macros
 # Release builds are optimized and define NDEBUG
 BUILD ?= debug
 
@@ -12,7 +12,7 @@ ifeq ($(BUILD),release)
   BUILD_DEFS = -DNDEBUG
 else ifeq ($(BUILD),debug)
   OPTFLAGS = -O0 -g
-  BUILD_DEFS = -DDEBUG_BUILD
+  BUILD_DEFS = -DOMEGA_DEBUG
 else
   $(error Unknown BUILD '$(BUILD)'; use 'debug' or 'release')
 endif
@@ -40,26 +40,29 @@ BOOST_LIB ?= $(BOOST_PREFIX)/lib
 # Only emit -I/-L for non-standard prefixes so system installs work cleanly
 BOOST_CXXFLAGS = $(if $(filter-out /usr/include,$(BOOST_INC)),-isystem $(BOOST_INC))
 BOOST_LDFLAGS = $(if $(filter-out /usr/lib,$(BOOST_LIB)),-L$(BOOST_LIB))
+BOOST_DEFS = -DBOOST_ENABLE_ASSERT_HANDLER \
+             -DBOOST_ENABLE_ASSERT_DEBUG_HANDLER \
+             -DBOOST_STACKTRACE_LINK
 
 CC = clang
 CFLAGS = -Wall -Wextra $(OPTFLAGS) $(BUILD_DEFS)
 
 CXX = clang++
 CXXFLAGS = --std=c++23 -Wall -Wextra -Wno-unused-variable -Wno-unused-parameter \
-					$(OPTFLAGS) $(BUILD_DEFS) \
-					-I. $(BOOST_CXXFLAGS)
+           $(OPTFLAGS) $(BUILD_DEFS) $(BOOST_DEFS) \
+           -I. $(BOOST_CXXFLAGS)
 
-					# -Wthread-safety \
-					# -Wfor-loop-analysis \
-					# -fno-elide-type \
-					# -fdiagnostics-show-template-tree
-					# -Weverything \
-					# -Wno-c++98-compat -Wno-c++98-compat-pedantic \
-					# -Wno-c++11-compat -Wno-c++11-compat-pedantic \
-					# -Wno-c++14-compat -Wno-c++14-compat-pedantic \
-					# -Wno-missing-prototypes \
-					# -Wno-missing-noreturn \
-					# -Wno-format-nonliteral \
+           # -Wthread-safety \
+           # -Wfor-loop-analysis \
+           # -fno-elide-type \
+           # -fdiagnostics-show-template-tree
+           # -Weverything \
+           # -Wno-c++98-compat -Wno-c++98-compat-pedantic \
+           # -Wno-c++11-compat -Wno-c++11-compat-pedantic \
+           # -Wno-c++14-compat -Wno-c++14-compat-pedantic \
+           # -Wno-missing-prototypes \
+           # -Wno-missing-noreturn \
+           # -Wno-format-nonliteral
 
 # Linker search paths / flags only
 # Library flags go in LDLIBS so they can be placed after the object files
@@ -68,11 +71,11 @@ CXXFLAGS = --std=c++23 -Wall -Wextra -Wno-unused-variable -Wno-unused-parameter 
 # the objects referencing them, causing undefined-reference errors
 LDFLAGS = $(BOOST_LDFLAGS)
 
-LDLIBS = -lboost_program_options -lboost_stacktrace_basic
+LDLIBS = -lboost_program_options -lboost_stacktrace_basic -lboost_stacktrace_dump
 
-					# -fsanitize=thread,undefined,integer,nullability,safe-stack \
-					# -fsanitize-recover=all
-					# -ltcmalloc -lprofiler -Wl,-no_pie
+         # -fsanitize=thread,undefined,integer,nullability,safe-stack \
+         # -fsanitize-recover=all \
+         # -ltcmalloc -lprofiler -Wl,-no_pie
 
 .SUFFIXES:
 .SUFFIXES: .cpp .h .o

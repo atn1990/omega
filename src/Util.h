@@ -1,52 +1,21 @@
 #pragma once
 
 // Util.h
-//   Preprocessor constants and macros.
+//   Shared types, bit/digit utilities, and standard library specializations.
 
-#define BOOST_ENABLE_ASSERT_HANDLER
-#define BOOST_ENABLE_ASSERT_DEBUG_HANDLER
-#define BOOST_STACKTRACE_LINK
-
+#include <boost/dynamic_bitset.hpp>
+#include <boost/functional/hash.hpp>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
-#include <iostream>
+#include <functional>
 #include <iterator>
 #include <limits>
-#include <ostream>
-#include <print>
 #include <ranges>
 #include <string>
-#include <string_view>
 #include <tuple>
-#include <type_traits>
 #include <utility>
-
-#include <boost/assert.hpp>
-#include <boost/dynamic_bitset.hpp>
-#include <boost/functional/hash.hpp>
-#include <boost/stacktrace.hpp>
-
-namespace boost {
-  inline void assertion_failed_msg(
-      char const* expr,
-      char const* msg,
-      char const* function,
-      char const* /*file*/,
-      long line) {
-    std::cerr << "Expression '" << expr << "' is false in function '"
-              << function << "' @" << line << ": "
-              << (msg ? msg : "<...>") << ".\nBacktrace:\n"
-              << boost::stacktrace::stacktrace() << '\n';
-    std::abort();
-  }
-
-  inline void assertion_failed(
-      char const* expr, char const* function, char const* file, long line) {
-    ::boost::assertion_failed_msg(expr, nullptr, function, file, line);
-  }
-} // namespace boost
 
 namespace std {
 
@@ -75,44 +44,46 @@ struct hash<std::tuple<T, U, V>> {
   }
 };
 
-} // namespace std
+}  // namespace std
 
 namespace omega {
 
 using int_type = uint64_t;
+using int_pair = std::pair<int_type, int_type>;
+using int_triple = std::tuple<int_type, int_type, int_type>;
 
-// The upper and lower (k-1) bits of k-bit numbers define the source and target of de Bruijn map, respectively
+// The upper and lower (k-1) bits of k-bit numbers define the source and target
+// of de Bruijn map, respectively
 constexpr int_type source(int_type x) {
   return x >> 1;
 }
+
 constexpr int_type target(int_type x, unsigned k) {
-  return k >= std::numeric_limits<int_type>::digits ? x : x & ((int_type{1} << k) - 1);
+  static constexpr auto digits = std::numeric_limits<int_type>::digits;
+  return k >= digits ? x : x & ((int_type{1} << k) - 1);
 }
 
 // Return the i-th least significant bit of n
 constexpr int_type get_bit(int_type n, unsigned i) {
-  return i >= std::numeric_limits<int_type>::digits ? int_type{0} : (n >> i) & 0x1;
+  static constexpr auto digits = std::numeric_limits<int_type>::digits;
+  return i >= digits ? int_type{0} : (n >> i) & 0x1;
 }
 
 // one-step transition map for ECA: the i-th bit of rule
-constexpr int_type map_bit(int_type rule, unsigned i) { return get_bit(rule, i); }
+constexpr int_type map_bit(int_type rule, unsigned i) {
+  return get_bit(rule, i);
+}
 
 // combine three bits into one number
 constexpr int_type compose_3(int_type x1, int_type x2, int_type x3) {
   return ((x1 & 0x1) << 2) | ((x2 & 0x1) << 1) | (x3 & 0x1);
 }
 
-#ifdef DEBUG_BUILD
-#  define dbg(N, x) if (verbose >= std::to_underlying(N)) { x; }
-#else
-#  define dbg(N, x)
-#endif
-
-inline int decimal_digits(int_type n) {
+inline size_t decimal_digits(int_type n) {
   return n > 1 ? static_cast<int>(std::floor(std::log10(n)) + 1) : 1;
 }
 
-inline int binary_digits(int_type n) {
+inline size_t binary_digits(int_type n) {
   return n > 1 ? static_cast<int>(std::floor(std::log2(n))) + 1 : 1;
 }
 
@@ -122,7 +93,8 @@ class dynamic_bitset_iterator {
 public:
   using size_type = boost::dynamic_bitset<>::size_type;
 
-  explicit dynamic_bitset_iterator(const boost::dynamic_bitset<>& bs) : bs_(bs) {}
+  explicit dynamic_bitset_iterator(const boost::dynamic_bitset<>& bs)
+      : bs_(bs) {}
   explicit dynamic_bitset_iterator(boost::dynamic_bitset<>&&) = delete;
 
   class iterator {
@@ -137,7 +109,9 @@ public:
     iterator(const boost::dynamic_bitset<>& bs, size_type pos)
         : bs_(&bs), pos_(pos) {}
 
-    size_type operator*() const { return pos_; }
+    size_type operator*() const {
+      return pos_;
+    }
 
     iterator& operator++() {
       pos_ = bs_->find_next(pos_);
@@ -150,16 +124,24 @@ public:
       return tmp;
     }
 
-    bool operator==(const iterator& other) const { return bs_ == other.bs_ && pos_ == other.pos_; }
-    bool operator!=(const iterator& other) const { return !(*this == other); }
+    bool operator==(const iterator& other) const {
+      return bs_ == other.bs_ && pos_ == other.pos_;
+    }
+    bool operator!=(const iterator& other) const {
+      return !(*this == other);
+    }
 
   private:
     const boost::dynamic_bitset<>* bs_ = nullptr;
     size_type pos_ = boost::dynamic_bitset<>::npos;
   };
 
-  iterator begin() const { return iterator(bs_, bs_.find_first()); }
-  iterator end() const { return iterator(bs_, boost::dynamic_bitset<>::npos); }
+  iterator begin() const {
+    return iterator(bs_, bs_.find_first());
+  }
+  iterator end() const {
+    return iterator(bs_, boost::dynamic_bitset<>::npos);
+  }
 
 private:
   const boost::dynamic_bitset<>& bs_;
@@ -168,14 +150,8 @@ private:
 static_assert(std::ranges::input_range<dynamic_bitset_iterator>);
 static_assert(std::input_iterator<dynamic_bitset_iterator::iterator>);
 
-#define dbg_var(os, var) \
-  (os) << __FILE__ << ":" << __LINE__ << " (" << __func__ << ") " \
-       << #var << " = [" << (var) << "]" << std::endl
-
 // Constants
-#define MAXLINE 128
-
-#define TRIVIAL -1
+inline constexpr int TRIVIAL = -1;
 
 enum class OutputType {
   Outfile = 0,
@@ -193,12 +169,16 @@ enum class NodeType {
   Final2,
 };
 
-} // namespace omega
+}  // namespace omega
 
 namespace std {
 
 template <>
-struct formatter<boost::dynamic_bitset<>> : formatter<string_view> {
+struct formatter<boost::dynamic_bitset<>> {
+  constexpr auto parse(format_parse_context& ctx) {
+    return ctx.begin();
+  }
+
   auto format(const boost::dynamic_bitset<>& bs, format_context& ctx) const {
     string str;
     boost::to_string(bs, str);
@@ -207,7 +187,11 @@ struct formatter<boost::dynamic_bitset<>> : formatter<string_view> {
 };
 
 template <>
-struct formatter<omega::NodeType> : formatter<string_view> {
+struct formatter<omega::NodeType> {
+  constexpr auto parse(format_parse_context& ctx) {
+    return ctx.begin();
+  }
+
   auto format(const omega::NodeType& node, format_context& ctx) const {
     switch (node) {
       case omega::NodeType::None:
@@ -228,7 +212,7 @@ struct formatter<omega::NodeType> : formatter<string_view> {
   }
 };
 
-} // namespace std
+}  // namespace std
 
 // Verbosity level for debugging output.
 extern int verbose;

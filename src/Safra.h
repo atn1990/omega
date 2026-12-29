@@ -3,14 +3,16 @@
 // <Safra.h>
 //   Class definitions for SafraNode and SafraTree.
 
+#include <boost/dynamic_bitset.hpp>
+#include <cstddef>
 #include <cstdint>
+#include <iostream>
 #include <list>
 #include <memory>
-#include <unordered_map>
-
-#include <boost/dynamic_bitset.hpp>
+#include <ostream>
 
 #include "Automaton.h"
+#include "Util.h"
 
 namespace omega {
 
@@ -20,8 +22,8 @@ public:
   SafraNode(const SafraNode&);
   SafraNode(SafraNode&&) = delete;
 
-  SafraNode &operator=(const SafraNode&) = delete;
-  SafraNode &operator=(SafraNode&&) = delete;
+  SafraNode& operator=(const SafraNode&) = delete;
+  SafraNode& operator=(SafraNode&&) = delete;
 
   void Unmark();
   void Update(const TransitionMap&, int_type);
@@ -50,12 +52,13 @@ public:
 
 class SafraTree {
 public:
-  SafraTree(int_type, const boost::dynamic_bitset<>&, const boost::dynamic_bitset<>&);
+  SafraTree(int_type, const boost::dynamic_bitset<>&,
+            const boost::dynamic_bitset<>&);
   SafraTree(const SafraTree&);
   SafraTree(SafraTree&&);
 
-  SafraTree &operator=(const SafraTree&) = delete;
-  SafraTree &operator=(SafraTree&&) = delete;
+  SafraTree& operator=(const SafraTree&) = delete;
+  SafraTree& operator=(SafraTree&&) = delete;
 
   void Unmark();
   void Update(const TransitionMap&, int_type);
@@ -79,4 +82,4 @@ public:
   uint32_t num_nodes = 0;
 };
 
-} // namespace omega
+}  // namespace omega

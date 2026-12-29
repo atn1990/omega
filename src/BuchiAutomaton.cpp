@@ -2,51 +2,65 @@
 // * Implementation of the BuchiAutomaton class.
 
 #include "BuchiAutomaton.h"
+
+#include <algorithm>
+#include <boost/assert.hpp>
+#include <boost/dynamic_bitset.hpp>
+#include <boost/functional/hash.hpp>
+#include <boost/graph/breadth_first_search.hpp>
+#include <boost/graph/depth_first_search.hpp>
+#include <boost/graph/properties.hpp>
+// Must precede graphviz.hpp: graphviz.hpp pulls in boost::get overloads that
+// shadow ::get(const T*, ptrdiff_t) inside strong_components.hpp.
+#include <boost/graph/strong_components.hpp>
+// #include <boost/graph/graphviz.hpp>
+#include <boost/graph/visitors.hpp>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <limits>
+#include <memory>
+#include <print>
+#include <queue>
+#include <source_location>
+#include <tuple>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+#include "Automaton.h"
+#include "Debug.h"
 #include "RabinAutomaton.h"
 #include "Safra.h"
 #include "Util.h"
-
-#include <algorithm>
-#include <cassert>
-#include <cstdio>
-#include <cmath>
-#include <iostream>
-#include <limits>
-#include <queue>
-#include <source_location>
-#include <unordered_set>
-#include <unordered_map>
-
-#include <boost/graph/breadth_first_search.hpp>
-#include <boost/graph/depth_first_search.hpp>
-#include <boost/graph/graphviz.hpp>
-#include <boost/graph/properties.hpp>
-#include <boost/graph/strong_components.hpp>
-#include <boost/graph/visitors.hpp>
 
 // TODO: See if any macros from here are useful?
 // #include <boost/graph/graph_utility.hpp>
 // #include <boost/graph/iteration_macros.hpp>
 
 namespace logger {
-  bool enabled{true};
-} // namespace logger
+bool enabled{true};
+}  // namespace logger
 
 namespace omega {
 
 BuchiAutomaton::BuchiAutomaton(size_type num_alphabet, size_type num_vertices)
-  : Automaton(num_alphabet, num_vertices), initial_states(num_vertices), final_states(num_vertices) {}
+    : Automaton(num_alphabet, num_vertices),
+      initial_states(num_vertices),
+      final_states(num_vertices) {}
 
-/**
-  * Given a non-deterministic transition function, fill in the initialized
-  * graph with the corresponding edges.
-  *
-  * map is an unordered_multimap representing the edges
-  * (vertex * symbol -> vertex) of the non-deterministic Büchi automaton.
-  *
-  * Assumes the underlying graph of the Büchi automaton is initialized with the
-  * correct number of states.
- **/
+// Given a non-deterministic transition function, fill in the initialized
+// graph with the corresponding edges.
+//
+// `map` is an unordered_multimap representing the edges
+// (vertex * symbol -> vertex) of the non-deterministic Büchi automaton.
+//
+// Assumes the underlying graph of the Büchi automaton is initialized with the
+// correct number of states.
 void BuchiAutomaton::Init(const TransitionMap& map) {
   auto label = boost::get(boost::edge_name, graph);
   auto state = boost::get(boost::vertex_name, graph);
@@ -79,13 +93,10 @@ void BuchiAutomaton::Init(const TransitionMap& map) {
   num_edges = boost::num_edges(graph);
 }
 
-/**
-  * Pretty printing of Büchi automata.
-  *
-  * Supports printing to a file format (buchi.aut) for storage.
- **/
+// Pretty printing of Büchi automata.
+// Supports printing to a file format (e.g. `buchi.aut`) for storage.
 void BuchiAutomaton::Print() const {
-  const auto width = decimal_digits(num_vertices-1);
+  const auto width = decimal_digits(num_vertices - 1);
 
   if (verbose == std::to_underlying(OutputType::Outfile)) {
     std::print("# BUCHI\n");
@@ -150,10 +161,10 @@ void BuchiAutomaton::Print() const {
 
 // Helper function to update the internal variables of the Büchi automaton
 // after the underlying graph has been modified to ensure algorithms still
-// work correctly
+// work correctly.
 //
 // Uses the vertex_name property of the vertices to correctly keep track of
-// the initial and final states even if their id has changed
+// the initial and final states even if their id has changed.
 void BuchiAutomaton::Resize() {
   Automaton::Resize();
 
@@ -180,10 +191,11 @@ void BuchiAutomaton::Resize() {
   }
 }
 
-// Removes all useless vertices from the underlying transition graph
+// Removes all useless vertices from the underlying transition graph.
 // A vertex is useless if it has no outgoing edges, or if its outgoing edges
-// are only to useless vertices
-// This is done by repeatedly removing all vertices with no outgoing edges until no more can be removed
+// are only to useless vertices.
+// This is done by repeatedly removing all vertices with no outgoing edges until
+// no more can be removed.
 void BuchiAutomaton::Clean() {
   [[maybe_unused]] auto num_removed = 0UL;
 
@@ -208,19 +220,19 @@ void BuchiAutomaton::Clean() {
     }
   }
 
-  dbg(OutputType::Debug, std::print("Vertices Removed: {}\n\n", num_removed));
+  DBG(OutputType::Debug, std::print("Vertices Removed: {}\n\n", num_removed));
 
-  // The graph may have changed so update the state of the automaton
+  // The graph may have changed so update the state of the automaton.
   Resize();
 }
 
-// custom dfs visitor to compute the accessible part of an automaton
+// Custom DFS visitor to compute the accessible part of an automaton.
 class dfs_reachable_visitor : public boost::default_dfs_visitor {
 public:
   dfs_reachable_visitor(boost::dynamic_bitset<>& set) : reachable(set) {}
 
   template <typename Vertex, typename Graph>
-  void discover_vertex(Vertex u, const Graph &) {
+  void discover_vertex(Vertex u, const Graph&) {
     reachable.set(u);
   }
 
@@ -248,7 +260,7 @@ void BuchiAutomaton::Reachable() {
     boost::depth_first_visit(graph, v, visitor, color_map);
   }
 
-  dbg(OutputType::Debug, std::print("Reachable: {}\n\n", reachable));
+  DBG(OutputType::Debug, std::print("Reachable: {}\n\n", reachable));
 
   reachable.flip();
 
@@ -267,7 +279,7 @@ void BuchiAutomaton::Reachable() {
 // A label is a sequence of bits corresponding to input on a set of tracks.
 // Removing a track may result in a non-deterministic transition system.
 void BuchiAutomaton::ProjectLabel() {
-  dbg(OutputType::General, std::print("# ProjectLabel()\n"));
+  DBG(OutputType::General, std::print("# ProjectLabel()\n"));
 
   BOOST_ASSERT(num_alphabet > 1 && (num_alphabet & (num_alphabet - 1)) == 0);
 
@@ -290,7 +302,8 @@ void BuchiAutomaton::ProjectLabel() {
       done = true;
 
       std::unordered_set<int_pair> edges;
-      for (auto [e_itr, e_end] = boost::out_edges(v, graph); e_itr != e_end; ++e_itr) {
+      for (auto [e_itr, e_end] = boost::out_edges(v, graph); e_itr != e_end;
+           ++e_itr) {
         auto target = boost::target(*e_itr, graph);
         auto symbol = label[*e_itr] & mask;
         label[*e_itr] = symbol;
@@ -313,10 +326,11 @@ void BuchiAutomaton::ProjectLabel() {
   // by removing duplicated edges, no vertices become inaccessible
   num_edges = boost::num_edges(graph);
 
-  dbg(OutputType::General, Print());
+  DBG(OutputType::General, Print());
 }
 
-// Generate a representation of the underlying transition graph as an unordered hash multimap.
+// Generate a representation of the underlying transition graph as an unordered
+// hash multimap.
 // The keys are (vertex, symbol) pairs and the values are vertices.
 std::unique_ptr<TransitionMap> BuchiAutomaton::Map() const {
   auto map = std::make_unique<TransitionMap>();
@@ -334,15 +348,16 @@ std::unique_ptr<TransitionMap> BuchiAutomaton::Map() const {
   return map;
 }
 
-// Display a path in a graph ending at a target vertex `v` using the vertices in the predecessor list `pred`, generated from a breadth first search traversal of the underlying transition graph.
-void BuchiAutomaton::FindPath(
-    std::vector<graph_t::vertex_descriptor>& pred,
-    graph_t::vertex_descriptor& v,
-    std::vector<int_type>& path) {
+// Display a path in a graph ending at a target vertex `v` using the vertices
+// in the predecessor list `pred`, generated from a breadth first search
+// traversal of the underlying transition graph.
+void BuchiAutomaton::FindPath(std::vector<graph_t::vertex_descriptor>& pred,
+                              graph_t::vertex_descriptor& v,
+                              std::vector<int_type>& path) {
   auto index = boost::get(boost::vertex_index, graph);
   auto symbol = boost::get(boost::edge_name, graph);
-  const auto vertex_width = decimal_digits(num_vertices-1);
-  const auto edge_width = binary_digits(num_alphabet-1);
+  const auto vertex_width = decimal_digits(num_vertices - 1);
+  const auto edge_width = binary_digits(num_alphabet - 1);
 
   if (pred[v] == v) {
     return;
@@ -350,7 +365,7 @@ void BuchiAutomaton::FindPath(
 
   FindPath(pred, pred[v], path);
 
-  const auto width = binary_digits(num_alphabet-1);
+  const auto width = binary_digits(num_alphabet - 1);
   for (auto [itr, end] = boost::in_edges(v, graph); itr != end; ++itr) {
     auto s = boost::source(*itr, graph);
     if (s != pred[v]) {
@@ -359,32 +374,35 @@ void BuchiAutomaton::FindPath(
 
     path.push_back(symbol[*itr]);
 
-    std::print("({:{}}, {:0{}b})  -->  {:{}}\n", index[s], vertex_width, symbol[*itr], edge_width, index[v], vertex_width);
+    std::print("({:{}}, {:0{}b})  -->  {:{}}\n", index[s], vertex_width,
+               symbol[*itr], edge_width, index[v], vertex_width);
 
     return;
   }
 }
 
-// Find a cycle within a strongly connected component containing the source vertex s.
-void BuchiAutomaton::FindCycle(
-    graph_t::vertex_descriptor& s,
-    std::vector<int>& component,
-    std::vector<int_type>& path) {
+// Find a cycle within a strongly connected component containing the source
+// vertex s.
+void BuchiAutomaton::FindCycle(graph_t::vertex_descriptor& s,
+                               std::vector<int>& component,
+                               std::vector<int_type>& path) {
   auto vertex_index = boost::get(boost::vertex_index, graph);
   auto symbol = boost::get(boost::edge_name, graph);
-  const auto vertex_width = decimal_digits(num_vertices-1);
-  const auto edge_width = binary_digits(num_alphabet-1);
+  const auto vertex_width = decimal_digits(num_vertices - 1);
+  const auto edge_width = binary_digits(num_alphabet - 1);
 
   auto [e, loop] = boost::edge(s, s, graph);
   if (loop) {
     path.push_back(symbol[e]);
 
-    std::print("({:{}}, {:0{}b})  -->  {:{}}\n", vertex_index[s], vertex_width, symbol[e], edge_width, vertex_index[s], vertex_width);
+    std::print("({:{}}, {:0{}b})  -->  {:{}}\n", vertex_index[s], vertex_width,
+               symbol[e], edge_width, vertex_index[s], vertex_width);
 
     return;
   }
 
-  // Since s is in a strongly connected component and it doesn't have a self-loop, there must exist some neighbor t in the same component.
+  // Since s is in a strongly connected component and it doesn't have a
+  // self-loop, there must exist some neighbor t in the same component.
   graph_t::vertex_descriptor t = s;
 
   for (auto [itr, end] = boost::out_edges(s, graph); itr != end; ++itr) {
@@ -393,7 +411,9 @@ void BuchiAutomaton::FindCycle(
     if (component[vertex_index[t]] == component[vertex_index[s]]) {
       path.push_back(symbol[*itr]);
 
-      std::print("({:{}}, {:0{}b})  -->  {:{}}\n", vertex_index[s], vertex_width, symbol[*itr], edge_width, vertex_index[t], vertex_width);
+      std::print("({:{}}, {:0{}b})  -->  {:{}}\n", vertex_index[s],
+                 vertex_width, symbol[*itr], edge_width, vertex_index[t],
+                 vertex_width);
 
       break;
     }
@@ -402,9 +422,8 @@ void BuchiAutomaton::FindCycle(
   // Predecessor Map
   std::vector<graph_t::vertex_descriptor> pred(num_vertices);
 
-  auto visitor =
-    boost::make_bfs_visitor(
-        boost::record_predecessors(&pred[0], boost::on_tree_edge()));
+  auto visitor = boost::make_bfs_visitor(
+      boost::record_predecessors(&pred[0], boost::on_tree_edge()));
 
   boost::breadth_first_search(graph, t, boost::visitor(visitor));
 
@@ -415,25 +434,26 @@ void BuchiAutomaton::FindCycle(
 
 // Checks if the language recognized by the automaton is empty.
 bool BuchiAutomaton::Empty() {
-  dbg(OutputType::General, std::print("# Empty()\n\n"));
+  DBG(OutputType::General, std::print("# Empty()\n\n"));
 
   if (final_states.none()) {
     // If there are no final states, the language is empty.
-    dbg(OutputType::General, std::print("The language is empty\n"));
+    DBG(OutputType::General, std::print("The language is empty\n"));
     return true;
   }
 
   // Generate the strongly connected components using Tarjan's algorithm.
   std::vector<int> component(num_vertices);
-  auto scc = boost::strong_components(graph, &component[0]);
-  dbg(OutputType::Debug, std::print("Strongly Connected Components: {}\n", scc));
+  const auto scc = boost::strong_components(graph, &component[0]);
+  DBG(OutputType::Debug,
+      std::print("Strongly Connected Components: {}\n", scc));
 
   // Generate the component lists.
   std::vector<std::vector<graph_t::vertex_descriptor>> component_lists(scc);
   boost::build_component_lists(graph, scc, &component[0], component_lists);
 
-  const auto vertex_width = decimal_digits(num_vertices-1);
-  const auto scc_width = decimal_digits(scc-1);
+  const auto vertex_width = decimal_digits(num_vertices - 1);
+  const auto scc_width = decimal_digits(scc - 1);
   auto vertex_index = boost::get(boost::vertex_index, graph);
 
   // Identify the non-trivial components.
@@ -442,7 +462,8 @@ bool BuchiAutomaton::Empty() {
 
     for (auto& u : list) {
       auto k = vertex_index[u];
-      dbg(OutputType::Debug, std::print("component({:{}})  =  {:{}}\n", k, vertex_width, component[k], scc_width));
+      DBG(OutputType::Debug, std::print("component({:{}})  =  {:{}}\n", k,
+                                        vertex_width, component[k], scc_width));
 
       // A component is non-trivial if it contains a final state.
       if (final_states[k]) {
@@ -459,14 +480,15 @@ bool BuchiAutomaton::Empty() {
       auto& u = list[0];
       auto [e, loop] = boost::edge(u, u, graph);
 
-      // A component of exactly one final state is trivial unless the state has a self loop.
+      // A component of exactly one final state is trivial unless the state has
+      // a self loop.
       if (!loop) {
         component[vertex_index[u]] = TRIVIAL;
       }
     }
   }
 
-  dbg(OutputType::General, std::print("\nNon-Trivial Components\n"));
+  DBG(OutputType::General, std::print("\nNon-Trivial Components\n"));
 
   bool all_trivial = true;
 
@@ -476,17 +498,19 @@ bool BuchiAutomaton::Empty() {
       auto k = vertex_index[u];
       if (component[k] != TRIVIAL) {
         all_trivial = false;
-        dbg(OutputType::General, std::print("component({:{}})  =  {:{}}\n", k, vertex_width, component[k], scc_width));
+        DBG(OutputType::General,
+            std::print("component({:{}})  =  {:{}}\n", k, vertex_width,
+                       component[k], scc_width));
       }
     }
   }
 
   if (all_trivial) {
-    dbg(OutputType::General, std::print("All components are trivial\n"));
+    DBG(OutputType::General, std::print("All components are trivial\n"));
     return true;
   }
 
-  dbg(OutputType::General, std::print("\n"));
+  DBG(OutputType::General, std::print("\n"));
 
   // Compute reachability from the initial states with a single multi-source
   // breadth-first traversal. The language is non-empty iff some final state
@@ -504,9 +528,8 @@ bool BuchiAutomaton::Empty() {
     boost::put(color_map, w, color_t::white());
   }
 
-  auto visitor =
-    boost::make_bfs_visitor(
-        boost::record_predecessors(&pred[0], boost::on_tree_edge()));
+  auto visitor = boost::make_bfs_visitor(
+      boost::record_predecessors(&pred[0], boost::on_tree_edge()));
 
   for (auto i : dynamic_bitset_iterator(initial_states)) {
     auto u = boost::vertex(i, graph);
@@ -514,8 +537,8 @@ bool BuchiAutomaton::Empty() {
     // Only seed a search from an initial state not yet discovered; the shared
     // color map accumulates reachability across all initial states.
     if (boost::get(color_map, u) == color_t::white()) {
-      boost::breadth_first_visit(
-          graph, u, boost::visitor(visitor).color_map(color_map));
+      boost::breadth_first_visit(graph, u,
+                                 boost::visitor(visitor).color_map(color_map));
     }
   }
 
@@ -539,7 +562,7 @@ bool BuchiAutomaton::Empty() {
   }
 
   if (!empty) {
-    dbg(OutputType::General, {
+    DBG(OutputType::General, {
       // Select the witness with the same precedence as the original
       // per-initial-state search: the smallest initial state (in iteration
       // order) that reaches an accepting component, then the smallest such
@@ -589,11 +612,11 @@ bool BuchiAutomaton::Empty() {
       FindCycle(witness, component, path);
       std::print("\n");
 
-      auto tracks = binary_digits(num_alphabet-1);
+      const auto tracks = binary_digits(num_alphabet - 1);
       // Output the labels of the edges visited
-      for (auto k = 0; k < tracks; k++) {
+      for (auto k = 0UL; k < tracks; k++) {
         // Print the phantom zero except for the last track
-        if (k < tracks - 1) {
+        if (k + 1 < tracks) {
           std::print("0  ");
         } else {
           std::print("   ");
@@ -610,12 +633,13 @@ bool BuchiAutomaton::Empty() {
     });
   }
 
-  dbg(OutputType::General, std::print("\n"));
+  DBG(OutputType::General, std::print("\n"));
 
   return empty;
 }
 
-inline void who(const std::source_location sloc = std::source_location::current()) {
+inline void who(
+    const std::source_location sloc = std::source_location::current()) {
   if (logger::enabled) {
     std::print("{}\n", sloc.function_name());
   }
@@ -642,16 +666,16 @@ struct SafraTreeEq {
 
 template <class Name>
 class label_writer {
-  public:
-    label_writer(Name _name) : name(_name) {}
+public:
+  label_writer(Name _name) : name(_name) {}
 
-    template <class VertexOrEdge>
-    void operator()(std::ostream& os, const VertexOrEdge& v) const {
-      os << "[label=\"" << static_cast<int_type>(name[v]) << "\"]";
-    }
+  template <class VertexOrEdge>
+  void operator()(std::ostream& os, const VertexOrEdge& v) const {
+    os << "[label=\"" << static_cast<int_type>(name[v]) << "\"]";
+  }
 
-  private:
-    Name name;
+private:
+  Name name;
 };
 
 // Converts a non-deterministic Büchi automaton into a deterministic Rabin
@@ -687,8 +711,10 @@ class label_writer {
 // Once the algorithm terminates, convert the hashed transitions into a graph
 // with the hashed trees as vertices. Extract the Rabin pairs from the stored
 // trees.
-std::unique_ptr<RabinAutomaton> BuchiAutomaton::Determinize(const TransitionMap &map, DeterminizeOpts opts) const {
-  std::unordered_set<std::shared_ptr<SafraTree>, SafraTreeHash, SafraTreeEq> set;
+std::unique_ptr<RabinAutomaton> BuchiAutomaton::Determinize(
+    const TransitionMap& map, DeterminizeOpts opts) const {
+  std::unordered_set<std::shared_ptr<SafraTree>, SafraTreeHash, SafraTreeEq>
+      set;
   std::queue<std::shared_ptr<SafraTree>> queue;
 
   // Dense, row-major transition table indexed by `state * num_alphabet +
@@ -704,7 +730,8 @@ std::unique_ptr<RabinAutomaton> BuchiAutomaton::Determinize(const TransitionMap 
   auto set_transition = [&](int_type state, int_type symbol, int_type target) {
     const auto idx = state * num_alphabet + symbol;
     if (idx >= transitions.size()) {
-      transitions.resize(std::max<size_t>(idx + 1, transitions.size() * 2), unset);
+      transitions.resize(std::max<size_t>(idx + 1, transitions.size() * 2),
+                         unset);
     }
     BOOST_ASSERT_MSG(transitions[idx] == unset, "duplicate Rabin transition");
     transitions[idx] = target;
@@ -716,10 +743,11 @@ std::unique_ptr<RabinAutomaton> BuchiAutomaton::Determinize(const TransitionMap 
   auto num_empty = 0UL;
   [[maybe_unused]] auto num_trees = 1UL;
 
-  auto initial = std::make_shared<SafraTree>(num_vertices, initial_states, final_states);
+  auto initial =
+      std::make_shared<SafraTree>(num_vertices, initial_states, final_states);
 
   // The initial tree has index 0
-  dbg(OutputType::General, {
+  DBG(OutputType::General, {
     std::print("# Determinize()\n");
     std::print("Index:  {}\n", initial->index);
     initial->PrintTree();
@@ -729,19 +757,19 @@ std::unique_ptr<RabinAutomaton> BuchiAutomaton::Determinize(const TransitionMap 
   set.insert(initial);
   queue.push(std::make_shared<SafraTree>(*initial));
 
-  const auto width = binary_digits(num_alphabet-1);
+  const auto width = binary_digits(num_alphabet - 1);
   while (!queue.empty()) {
     auto T = queue.front();
     queue.pop();
 
-    dbg(OutputType::General, {
+    DBG(OutputType::General, {
       std::print("Index:  {}\n", T->index);
       T->PrintTree();
     });
 
     // save time by unmarking the tree once
     T->Unmark();
-    dbg(OutputType::General, {
+    DBG(OutputType::General, {
       std::print("# Unmark()\n");
       T->PrintTree();
     });
@@ -749,7 +777,7 @@ std::unique_ptr<RabinAutomaton> BuchiAutomaton::Determinize(const TransitionMap 
     // if update and create are swapped, children are created once per new tree
     if (opts.SwapUpdateCreate) {
       T->Create(final_states);
-      dbg(OutputType::General, {
+      DBG(OutputType::General, {
         std::print("# Create()\n");
         T->PrintTree();
       });
@@ -760,7 +788,7 @@ std::unique_ptr<RabinAutomaton> BuchiAutomaton::Determinize(const TransitionMap 
       num_trees++;
 
       U->Update(map, i);
-      dbg(OutputType::General, {
+      DBG(OutputType::General, {
         std::print("# Update() f(_, {:0{}b})\n", i, width);
         U->PrintTree();
       });
@@ -768,20 +796,20 @@ std::unique_ptr<RabinAutomaton> BuchiAutomaton::Determinize(const TransitionMap 
       // update and create steps are interchangable
       if (!opts.SwapUpdateCreate) {
         U->Create(final_states);
-        dbg(OutputType::General, {
+        DBG(OutputType::General, {
           std::print("# Create()\n");
           U->PrintTree();
         });
       }
 
       U->HorizontalMerge();
-      dbg(OutputType::General, {
+      DBG(OutputType::General, {
         std::print("# HorizontalMerge()\n");
         U->PrintTree();
       });
 
       U->KillEmpty();
-      dbg(OutputType::General, {
+      DBG(OutputType::General, {
         std::print("# KillEmpty()\n");
         U->PrintTree();
       });
@@ -804,25 +832,25 @@ std::unique_ptr<RabinAutomaton> BuchiAutomaton::Determinize(const TransitionMap 
           // The empty tree is an absorbing state with a self-loop under all
           // transition symbols.
           for (auto j = 0U; j < num_alphabet; j++) {
-            set_transition(empty_index, j, (int_type) empty_index);
+            set_transition(empty_index, j, (int_type)empty_index);
           }
 
           num_empty = num_alphabet;
           num_trees += num_alphabet;
 
-          dbg(OutputType::General, std::print("# Unique  {}\n\n", U->index));
+          DBG(OutputType::General, std::print("# Unique  {}\n\n", U->index));
         } else {
-          dbg(OutputType::General, std::print("# Empty  {}\n\n", empty_index));
+          DBG(OutputType::General, std::print("# Empty  {}\n\n", empty_index));
         }
 
-        set_transition(T->index, i, (int_type) empty_index);
+        set_transition(T->index, i, (int_type)empty_index);
         num_empty++;
 
         continue;
       }
 
       U->VerticalMerge();
-      dbg(OutputType::General, {
+      DBG(OutputType::General, {
         std::print("# VerticalMerge()\n");
         U->PrintTree();
       });
@@ -839,33 +867,35 @@ std::unique_ptr<RabinAutomaton> BuchiAutomaton::Determinize(const TransitionMap 
         queue.push(std::make_shared<SafraTree>(*U));
 
         set_transition(T->index, i, U->index);
-        dbg(OutputType::General, std::print("# f({}, {}) -> {}\n\n", T->index, i, U->index));
-        dbg(OutputType::General, std::print("# Unique  {}\n\n", U->index));
+        DBG(OutputType::General,
+            std::print("# f({}, {}) -> {}\n\n", T->index, i, U->index));
+        DBG(OutputType::General, std::print("# Unique  {}\n\n", U->index));
       } else {
         // same as a previously computed tree
         // add the corresponding transition
         set_transition(T->index, i, (*itr)->index);
-        dbg(OutputType::General, std::print("# f({}, {}) -> {}\n\n", T->index, i, (*itr)->index));
-        dbg(OutputType::General, std::print("# Index  {}\n\n", (*itr)->index));
+        DBG(OutputType::General,
+            std::print("# f({}, {}) -> {}\n\n", T->index, i, (*itr)->index));
+        DBG(OutputType::General, std::print("# Index  {}\n\n", (*itr)->index));
       }
     }
   }
 
   // double check # trees hashed is the same as # trees indexed
-  BOOST_ASSERT(num_trees == num_transitions+1);
+  BOOST_ASSERT(num_trees == num_transitions + 1);
 
   // The table must be complete: exactly one transition per (state, symbol) for
   // every discovered state, with no missing or duplicated entries.
   BOOST_ASSERT(num_transitions == set.size() * num_alphabet);
 
-  dbg(OutputType::Quiet, {
+  DBG(OutputType::Quiet, {
     std::print("# Trees Generated    {}\n", num_trees);
     std::print("# Trees Hashed       {}\n", set.size());
     std::print("# Empty Trees        {}\n", num_empty);
     std::print("# Rabin Transitions  {}\n\n", num_transitions);
   });
 
-  dbg(OutputType::General, {
+  DBG(OutputType::General, {
     std::print("# Trees\n");
 
     for (auto& tree : set) {
@@ -893,7 +923,7 @@ std::unique_ptr<RabinAutomaton> BuchiAutomaton::Determinize(const TransitionMap 
   auto rabin = std::make_unique<RabinAutomaton>(num_alphabet, set.size());
   rabin->Init(transitions);
 
-  dbg(OutputType::Quiet, std::print("\n# PAIRS\n"));
+  DBG(OutputType::Quiet, std::print("\n# PAIRS\n"));
 
   // Rabin left and right
   // L is set of trees in which state i does not appear
@@ -901,15 +931,15 @@ std::unique_ptr<RabinAutomaton> BuchiAutomaton::Determinize(const TransitionMap 
   boost::dynamic_bitset<> L(set.size());
   boost::dynamic_bitset<> R(set.size());
 
-  for (auto i = 0U; i < 2*num_vertices; i++) {
+  for (auto i = 0U; i < 2 * num_vertices; i++) {
     L.reset();
     R.reset();
 
     // Iterate over all trees and fill the bitsets L and R.
     for (auto& tree : set) {
-      if (!tree->names[2*i]) {
+      if (!tree->names[2 * i]) {
         L.set(tree->index);
-      } else if (tree->names[2*i+1]) {
+      } else if (tree->names[2 * i + 1]) {
         R.set(tree->index);
       }
     }
@@ -922,37 +952,33 @@ std::unique_ptr<RabinAutomaton> BuchiAutomaton::Determinize(const TransitionMap 
     if (R.any()) {
       rabin->pairs.push_back({L, R});
 
-      dbg(OutputType::Quiet, {
-        std::print("i = {}\n", (i/2));
+      DBG(OutputType::Quiet, {
+        std::print("i = {}\n", (i / 2));
         std::print("L = {}\n", rabin->pairs.back().left);
         std::print("R = {}\n", rabin->pairs.back().right);
       });
     }
   }
 
-  if (!dotfile.empty()) {
-    std::ofstream file(dotfile);
-    if (file.fail()) {
-      std::print(std::cerr, "Failed to open file: {}\n", dotfile);
-      exit(EXIT_FAILURE);
-    }
+  // if (!dotfile.empty()) {
+  //   std::ofstream file(dotfile);
+  //   if (file.fail()) {
+  //     std::print(std::cerr, "Failed to open file: {}\n", dotfile);
+  //     exit(EXIT_FAILURE);
+  //   }
 
-    boost::write_graphviz(
-        file,
-        rabin->graph,
-        boost::default_writer(),
-        label_writer(boost::get(boost::edge_name, rabin->graph)));
+  //   boost::write_graphviz(
+  //       file, rabin->graph, boost::default_writer(),
+  //       label_writer(boost::get(boost::edge_name, rabin->graph)));
 
-    file.close();
-  }
+  //   file.close();
+  // }
 
   return rabin;
 }
 
-boost::dynamic_bitset<> Update(
-    boost::dynamic_bitset<>& Q,
-    const TransitionMap& map,
-    int_type symbol) {
+boost::dynamic_bitset<> Update(boost::dynamic_bitset<>& Q,
+                               const TransitionMap& map, int_type symbol) {
   boost::dynamic_bitset<> L(Q.size());
   //= new boost::dynamic_bitset<>(Q->size());
 
@@ -988,9 +1014,15 @@ struct hash_block_sink {
     boost::hash_combine(*seed, block);
     return *this;
   }
-  hash_block_sink& operator*() { return *this; }
-  hash_block_sink& operator++() { return *this; }
-  hash_block_sink operator++(int) { return *this; }
+  hash_block_sink& operator*() {
+    return *this;
+  }
+  hash_block_sink& operator++() {
+    return *this;
+  }
+  hash_block_sink operator++(int) {
+    return *this;
+  }
 };
 
 // Hashes a dynamic_bitset by combining its underlying blocks plus the logical
@@ -1037,7 +1069,7 @@ std::unique_ptr<BuchiAutomaton> BuchiAutomaton::RabinScott(
 
     size_type index = itr->second;
 
-    dbg(OutputType::General, std::print("Index:  {}  {}\n", index, Q));
+    DBG(OutputType::General, std::print("Index:  {}  {}\n", index, Q));
 
     for (auto i = 0UL; i < num_alphabet; i++) {
       N = Update(Q, map, i);
@@ -1059,9 +1091,11 @@ std::unique_ptr<BuchiAutomaton> BuchiAutomaton::RabinScott(
 
           num_empty = num_alphabet;
 
-          dbg(OutputType::General, std::print("# Unique  {}  {}\n\n", empty_index, N));
+          DBG(OutputType::General,
+              std::print("# Unique  {}  {}\n\n", empty_index, N));
         } else {
-          dbg(OutputType::General, std::print("\n# Empty  {}\n\n", empty_index));
+          DBG(OutputType::General,
+              std::print("\n# Empty  {}\n\n", empty_index));
         }
 
         dfa_map.insert({{index, i}, empty_index});
@@ -1084,14 +1118,15 @@ std::unique_ptr<BuchiAutomaton> BuchiAutomaton::RabinScott(
 
         dfa_map.insert({{index, i}, N_index});
 
-        dbg(OutputType::General, std::print("# Unique  {}  {}\n\n", N_index, N));
+        DBG(OutputType::General,
+            std::print("# Unique  {}  {}\n\n", N_index, N));
 
         hash.insert(std::make_pair(N, N_index));
       } else {
         // same as a previously computed tree
         // add the corresponding transition
         dfa_map.insert({{index, i}, itr->second});
-        dbg(OutputType::General, std::print("# Index  {}\n\n", itr->second));
+        DBG(OutputType::General, std::print("# Index  {}\n\n", itr->second));
       }
     }
   }
@@ -1103,14 +1138,14 @@ std::unique_ptr<BuchiAutomaton> BuchiAutomaton::RabinScott(
   // the key of the tree, so make sure result didn't overflow
   BOOST_ASSERT(state_list.size() <= UINT32_MAX);
 
-  dbg(OutputType::Quiet, {
+  DBG(OutputType::Quiet, {
     std::print("# STATES GENERATED {}\n", num_states);
     std::print("# STATES HASHED    {}\n", hash.size());
     std::print("# EMPTY STATES     {}\n", num_empty);
     std::print("# TRANSITIONS      {}\n\n", dfa_map.size());
   });
 
-  dbg(OutputType::General, std::print("# STATES\n"));
+  DBG(OutputType::General, std::print("# STATES\n"));
 
   // dfa_map.insert({{state_list.size(), 0}, 0});
 
@@ -1123,15 +1158,15 @@ std::unique_ptr<BuchiAutomaton> BuchiAutomaton::RabinScott(
   for (auto i = 0U; i < state_list.size(); i++) {
     boost::dynamic_bitset<> S(state_list[i]);
 
-    dbg(OutputType::General, std::print("Index: {}  {}\n", i, S));
+    DBG(OutputType::General, std::print("Index: {}  {}\n", i, S));
 
     if (S.any() && S.intersects(final_states)) {
       B->final_states.set(i);
     }
   }
 
-  dbg(OutputType::General, std::print("\n"));
-  dbg(OutputType::Debug, B->Print());
+  DBG(OutputType::General, std::print("\n"));
+  DBG(OutputType::Debug, B->Print());
 
   return B;
 }
@@ -1144,9 +1179,9 @@ void BuchiAutomaton::Minimize() {
 
   std::vector<int> E(num_vertices);
 
-  dbg(OutputType::General, std::print("# Minimize()\n\n"));
+  DBG(OutputType::General, std::print("# Minimize()\n\n"));
 
-  auto width = decimal_digits(num_vertices-1);
+  auto width = decimal_digits(num_vertices - 1);
 
   // Find identical bitsets, assign them to the same class, then proceed with
   // normal minimization algorithm.
@@ -1168,7 +1203,9 @@ void BuchiAutomaton::Minimize() {
       }
     }
 
-    dbg(OutputType::General, std::print("{:{}}  index = {:{}}    {}\n", i, width, E[i], width, boost::to_string(final_states[i])));
+    DBG(OutputType::General,
+        std::print("{:{}}  index = {:{}}    {:d}\n", i, width, E[i], width,
+                   final_states.test(i)));
   }
   if (false) {
     std::unordered_map<bool, int> H;
@@ -1178,7 +1215,9 @@ void BuchiAutomaton::Minimize() {
     if (H_itr != H.end()) {
       E[i] = H_itr->second;
 
-      dbg(OutputType::General, std::print("{:{}}  index = {:{}}    {}\n", i, width, E[i], width, boost::to_string(final_states[i])));
+      DBG(OutputType::General,
+          std::print("{:{}}  index = {:{}}    {:d}\n", i, width, E[i], width,
+                     final_states.test(i)));
     } else {
       // assign unique index to the ith pair
       E[i] = i;
@@ -1188,16 +1227,18 @@ void BuchiAutomaton::Minimize() {
         sink = E[i];
       }
 
-      dbg(OutputType::General, std::print("{:{}}  index = {:{}}    {} (*)\n", i, width, E[i], width, boost::to_string(final_states[i])));
+      DBG(OutputType::General,
+          std::print("{:{}}  index = {:{}}    {:d} (*)\n", i, width, E[i],
+                     width, final_states.test(i)));
     }
   }
 
-  dbg(OutputType::General, std::print("\n"));
+  DBG(OutputType::General, std::print("\n"));
 
   [[maybe_unused]] size_type num_rounds = 0;
   size_type num_states = 0;
 
-  width = std::max(width, 2);
+  width = std::max(width, decltype(width){2});
 
   std::vector<int> prev(num_vertices);
   std::vector<int> temp(num_vertices);
@@ -1205,26 +1246,27 @@ void BuchiAutomaton::Minimize() {
 
   auto index = boost::get(boost::vertex_index, graph);
   auto label = boost::get(boost::edge_name, graph);
-  width = binary_digits(num_alphabet-1);
+  width = binary_digits(num_alphabet - 1);
 
   bool equivalent = false;
   while (!equivalent) {
     num_rounds++;
 
-    dbg(OutputType::General, std::print("{:{}}:", "E", binary_digits(num_alphabet-1)));
+    DBG(OutputType::General,
+        std::print("{:{}}:", "E", binary_digits(num_alphabet - 1)));
 
     // prev is the initial equivalence class at the start of the round
     for (auto i = 0UL; i < num_vertices; i++) {
       temp[i] = -1;
       prev[i] = E[i];
 
-      dbg(OutputType::General, std::print("  {:{}}", prev[i], width));
+      DBG(OutputType::General, std::print("  {:{}}", prev[i], width));
     }
 
     for (auto s = 0UL; s < num_alphabet; s++) {
       std::unordered_map<int_pair, int_type> m(num_vertices);
 
-      dbg(OutputType::General, std::print("\n{:0{}b}:", s, width));
+      DBG(OutputType::General, std::print("\n{:0{}b}:", s, width));
 
       for (auto j = 0UL; j < num_vertices; j++) {
         auto u = boost::vertex(j, graph);
@@ -1241,10 +1283,11 @@ void BuchiAutomaton::Minimize() {
           }
         }
 
-        dbg(OutputType::General, std::print("  {:{}}", temp[j], width));
+        DBG(OutputType::General, std::print("  {:{}}", temp[j], width));
       }
 
-      dbg(OutputType::General, std::print("\n{:{}}:", "*", binary_digits(num_alphabet-1)));
+      DBG(OutputType::General,
+          std::print("\n{:{}}:", "*", binary_digits(num_alphabet - 1)));
 
       size_type current = 0;
       equivalent = true;
@@ -1265,21 +1308,22 @@ void BuchiAutomaton::Minimize() {
         }
 
         temp[j] = -1;
-        dbg(OutputType::General, std::print("  {:{}}", E[j], width));
+        DBG(OutputType::General, std::print("  {:{}}", E[j], width));
       }
 
       num_states = m.size();
-      dbg(OutputType::General, std::print("\nUnique states = {}\n", num_states));
+      DBG(OutputType::General,
+          std::print("\nUnique states = {}\n", num_states));
     }
 
-    dbg(OutputType::General, std::print("\n\n"));
+    DBG(OutputType::General, std::print("\n\n"));
   }
 
-  dbg(OutputType::Quiet, std::print("Rounds = {}\n", num_rounds));
+  DBG(OutputType::Quiet, std::print("Rounds = {}\n", num_rounds));
 
   // once behavioral equivalence is computed, merge equivalent states
   if (num_states == num_vertices) {
-    dbg(OutputType::General, std::print("All states behaviorally unique.\n\n"));
+    DBG(OutputType::General, std::print("All states behaviorally unique.\n\n"));
     return;
   }
 
@@ -1309,7 +1353,8 @@ void BuchiAutomaton::Minimize() {
     }
   }
 
-  dbg(OutputType::General, std::print("States removed = {}\n\n", num_vertices-num_states));
+  DBG(OutputType::General,
+      std::print("States removed = {}\n\n", num_vertices - num_states));
 
   graph = H;
 
@@ -1334,18 +1379,20 @@ void BuchiAutomaton::Minimize() {
   initial_states = I;
   final_states = F;
 
-  dbg(OutputType::Quiet, Print());
+  DBG(OutputType::Quiet, Print());
 }
 
 // Given two Büchi automata A and B, produce the intersection automaton C
 // Uses a modified pebbling construction similar to intersection of DFAs
-std::unique_ptr<BuchiAutomaton> Intersection(const BuchiAutomaton& A, const BuchiAutomaton& B) {
-  BOOST_ASSERT_MSG(A.num_alphabet == B.num_alphabet, "Alphabets of A and B must be the same");
+std::unique_ptr<BuchiAutomaton> Intersection(const BuchiAutomaton& A,
+                                             const BuchiAutomaton& B) {
+  BOOST_ASSERT_MSG(A.num_alphabet == B.num_alphabet,
+                   "Alphabets of A and B must be the same");
 
   auto C = std::make_unique<BuchiAutomaton>(A.num_alphabet);
-  const auto A_width = decimal_digits(A.num_vertices-1);
-  const auto B_width = decimal_digits(B.num_vertices-1);
-  const auto C_width = binary_digits(C->num_alphabet-1);
+  const auto A_width = decimal_digits(A.num_vertices - 1);
+  const auto B_width = decimal_digits(B.num_vertices - 1);
+  const auto C_width = binary_digits(C->num_alphabet - 1);
 
   auto label_A = boost::get(boost::edge_name, A.graph);
   auto index_A = boost::get(boost::vertex_index, A.graph);
@@ -1357,15 +1404,22 @@ std::unique_ptr<BuchiAutomaton> Intersection(const BuchiAutomaton& A, const Buch
   auto type_C = boost::get(boost::vertex_name, C->graph);
 
   // map: (state in A, state in B, component) -> vertex_descriptor in C
-  std::unordered_map<std::tuple<int_type, int_type, NodeType>, graph_t::vertex_descriptor> map;
+  std::unordered_map<std::tuple<int_type, int_type, NodeType>,
+                     graph_t::vertex_descriptor>
+      map;
 
-  std::queue<std::tuple<int_type, int_type, NodeType, graph_t::vertex_descriptor>> queue;
+  std::queue<
+      std::tuple<int_type, int_type, NodeType, graph_t::vertex_descriptor>>
+      queue;
 
-  dbg(OutputType::Debug, std::print("# N(A) = {}, N(B) = {}, S = {}\n# Initial States\n", A.num_vertices, B.num_vertices, C->num_alphabet));
+  DBG(OutputType::Debug,
+      std::print("# N(A) = {}, N(B) = {}, S = {}\n# Initial States\n",
+                 A.num_vertices, B.num_vertices, C->num_alphabet));
 
   for (auto i : dynamic_bitset_iterator(A.initial_states)) {
     for (auto j : dynamic_bitset_iterator(B.initial_states)) {
-      // Add a new vertex to the graph representing the state (i, j, NodeType::Initial)
+      // Add a new vertex to the graph representing the state (i, j,
+      // NodeType::Initial)
       auto u = boost::add_vertex(C->graph);
 
       // Store (i, j, NodeType::Initial) -> u in the map
@@ -1376,17 +1430,20 @@ std::unique_ptr<BuchiAutomaton> Intersection(const BuchiAutomaton& A, const Buch
 
       // The state (i, j, NodeType::Initial) is both initial and final
       type_C[u] = NodeType::Both;
-      dbg(OutputType::Debug, std::print("({:{}}, {:{}}, {})\n", i, A_width, j, B_width, type_C[u]));
+      DBG(OutputType::Debug, std::print("({:{}}, {:{}}, {})\n", i, A_width, j,
+                                        B_width, type_C[u]));
     }
   }
 
-  dbg(OutputType::Debug, std::print("\n"));
+  DBG(OutputType::Debug, std::print("\n"));
 
   while (!queue.empty()) {
     auto [idx_source_A, idx_source_B, component, u_C] = queue.front();
     queue.pop();
 
-    dbg(OutputType::Debug, std::print("({:{}}, {:{}}, {})\n", idx_source_A, A_width, idx_source_B, B_width, component));
+    DBG(OutputType::Debug,
+        std::print("({:{}}, {:{}}, {})\n", idx_source_A, A_width, idx_source_B,
+                   B_width, component));
 
     auto u_A = boost::vertex(idx_source_A, A.graph);
     auto u_B = boost::vertex(idx_source_B, B.graph);
@@ -1404,14 +1461,16 @@ std::unique_ptr<BuchiAutomaton> Intersection(const BuchiAutomaton& A, const Buch
 
     // Explore out edges of u_A in A and match them with out edges of u_B in B.
     // BGL_FORALL_OUTEDGES(u_A, e_A, A.graph, graph_t) {
-    for (auto [itr_A, end_A] = boost::out_edges(u_A, A.graph); itr_A != end_A; ++itr_A) {
+    for (auto [itr_A, end_A] = boost::out_edges(u_A, A.graph); itr_A != end_A;
+         ++itr_A) {
       auto symbol = label_A[*itr_A];
 
       auto target_A = boost::target(*itr_A, A.graph);
       auto idx_target_A = index_A[target_A];
 
       // BGL_FORALL_OUTEDGES(u_B, e_B, B.graph, graph_t) {
-      for (auto [itr_B, end_B] = boost::out_edges(u_B, B.graph); itr_B != end_B; ++itr_B) {
+      for (auto [itr_B, end_B] = boost::out_edges(u_B, B.graph); itr_B != end_B;
+           ++itr_B) {
         if (symbol != label_B[*itr_B]) {
           continue;
         }
@@ -1419,14 +1478,17 @@ std::unique_ptr<BuchiAutomaton> Intersection(const BuchiAutomaton& A, const Buch
         auto target_B = boost::target(*itr_B, B.graph);
         auto idx_target_B = index_B[target_B];
 
-        dbg(OutputType::Debug, std::print("  {:0{}b}  -->  ({:{}}, {:{}}, {})", symbol, C_width, idx_target_A, A_width, idx_target_B, B_width, component));
+        DBG(OutputType::Debug,
+            std::print("  {:0{}b}  -->  ({:{}}, {:{}}, {})", symbol, C_width,
+                       idx_target_A, A_width, idx_target_B, B_width,
+                       component));
 
         auto tuple = std::make_tuple(idx_target_A, idx_target_B, component);
         auto itr = map.find(tuple);
 
         // Add a new vertex to the product machine.
         if (itr == map.end()) {
-          dbg(OutputType::Debug, std::print("  *"));
+          DBG(OutputType::Debug, std::print("  *"));
 
           auto v = boost::add_vertex(C->graph);
 
@@ -1445,25 +1507,26 @@ std::unique_ptr<BuchiAutomaton> Intersection(const BuchiAutomaton& A, const Buch
         auto [e_C, added] = boost::add_edge(u_C, itr->second, C->graph);
         label_C[e_C] = symbol;
 
-        dbg(OutputType::Debug, std::print("\n"));
+        DBG(OutputType::Debug, std::print("\n"));
       }
     }
 
-    dbg(OutputType::Debug, std::print("\n"));
+    DBG(OutputType::Debug, std::print("\n"));
   }
 
   C->Clean();
-  dbg(OutputType::Debug, C->Print());
+  DBG(OutputType::Debug, C->Print());
 
   return C;
 }
 
 /**
-  * Given two Büchi automata, produce the union automaton.
-  *
-  * Merge the two disjoint graphs into a single graph with two components.
+ * Given two Büchi automata, produce the union automaton.
+ *
+ * Merge the two disjoint graphs into a single graph with two components.
  **/
-std::unique_ptr<BuchiAutomaton> DisjointUnion(const BuchiAutomaton& A, const BuchiAutomaton& B) {
+std::unique_ptr<BuchiAutomaton> DisjointUnion(const BuchiAutomaton& A,
+                                              const BuchiAutomaton& B) {
   auto num_alphabet = std::max(A.num_alphabet, B.num_alphabet);
   auto num_vertices = A.num_vertices + B.num_vertices;
   auto M = std::make_unique<BuchiAutomaton>(num_alphabet, num_vertices);
@@ -1535,9 +1598,9 @@ std::unique_ptr<BuchiAutomaton> DisjointUnion(const BuchiAutomaton& A, const Buc
 
   M->num_edges = A.num_edges + B.num_edges;
 
-  dbg(OutputType::General, M->Print());
+  DBG(OutputType::General, M->Print());
 
   return M;
 }
 
-} // namespace omega
+}  // namespace omega

@@ -1,52 +1,56 @@
 // <driver.cpp>
-//   Facilities for reading automata from files and processing command-line options.
-
-#include "BuchiAutomaton.h"
-#include "RabinAutomaton.h"
-#include "ECA.h"
-#include "Util.h"
+//   Facilities for reading automata from files and processing command-line
+//   options.
 
 #include <algorithm>
+#include <boost/algorithm/string/classification.hpp>
+#include <boost/algorithm/string/split.hpp>
+#include <boost/assert.hpp>
+#include <boost/dynamic_bitset.hpp>
+#include <boost/program_options.hpp>
 #include <cctype>
-#include <cstdio>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <iostream>
 #include <list>
 #include <map>
+#include <memory>
 #include <print>
 #include <set>
 #include <string>
-// #include <string_view>
-// #include <sstream>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
-#include <boost/algorithm/string/classification.hpp>
-#include <boost/algorithm/string/split.hpp>
-#include <boost/dynamic_bitset.hpp>
-#include <boost/program_options.hpp>
+#include "Automaton.h"
+#include "BuchiAutomaton.h"
+#include "Debug.h"
+#include "ECA.h"
+#include "RabinAutomaton.h"
+#include "Util.h"
+
+// #include <string_view>
+// #include <sstream>
 
 // #include <gperftools/profiler.h>
 
-extern int verbose; // sets verbosity level for debugging output
+extern int verbose;  // sets verbosity level for debugging output
 // extern size_t num_threads; // number of threads to execute concurrently
 extern std::string dotfile;
 
 using namespace omega;
 
 // Read a "u:v" pair from infile (may be stdin) and parse the input
-bool ReadUV(std::istream& stream,
-            const uint32_t alphabet,
-            std::string& U,
+bool ReadUV(std::istream& stream, const uint32_t alphabet, std::string& U,
             std::string& V) {
   if (!std::getline(stream, U, ':') || !std::getline(stream, V)) {
     return false;
   }
 
-  auto pred =
-    [alphabet](unsigned char c) {
-      return std::isdigit(c) && (c - '0') < alphabet;
-    };
+  auto pred = [alphabet](unsigned char c) {
+    return std::isdigit(c) && (c - '0') < alphabet;
+  };
 
   if (!std::all_of(U.begin(), U.end(), pred) ||
       !std::all_of(V.begin(), V.end(), pred)) {
@@ -85,8 +89,8 @@ void classify(const std::string& filename) {
     }
 
     // std::istringstream stream(str);
-    const char *ptr = str.c_str();
-    char *endptr = nullptr;
+    const char* ptr = str.c_str();
+    char* endptr = nullptr;
 
     uint8_t rule = std::strtol(ptr, &endptr, 10);
     std::print("{:3}: ", rule);
@@ -136,7 +140,8 @@ void classify(const std::string& filename) {
 }
 
 // Convert description of a Büchi automaton from a file
-std::unique_ptr<BuchiAutomaton> ReadBuchi(const std::string& filename, TransitionMap& map) {
+std::unique_ptr<BuchiAutomaton> ReadBuchi(const std::string& filename,
+                                          TransitionMap& map) {
   std::ifstream file(filename);
   if (file.fail()) {
     std::print(std::cerr, "Could not open file: {}\n", filename);
@@ -165,14 +170,14 @@ std::unique_ptr<BuchiAutomaton> ReadBuchi(const std::string& filename, Transitio
       std::getline(file, str);
 
       // optimization: use uint8_t to represent transition symbols on edges
-      BOOST_ASSERT(alphabet <= UINT8_MAX+1);
+      BOOST_ASSERT(alphabet <= UINT8_MAX + 1);
     } else if (str == "# TRANSITIONS") {
       file >> transitions;
       std::getline(file, str);
     } else if (str == "# BEGIN TRANSITIONS") {
       auto u = 0U, v = 0U, s = 0U;
 
-      dbg(OutputType::General, std::print("# TRANSITIONS\n"));
+      DBG(OutputType::General, std::print("# TRANSITIONS\n"));
 
       while (std::getline(file, str) && str != "# END TRANSITIONS") {
         // ignore empty lines
@@ -186,22 +191,22 @@ std::unique_ptr<BuchiAutomaton> ReadBuchi(const std::string& filename, Transitio
         }
 
         map.insert({{u, s}, v});
-        dbg(OutputType::General, std::print("({}, {}) -> {}\n", u, s, v));
+        DBG(OutputType::General, std::print("({}, {}) -> {}\n", u, s, v));
 
         count++;
       }
 
-      dbg(OutputType::General, std::print("\n"));
+      DBG(OutputType::General, std::print("\n"));
     } else if (str == "# INITIAL") {
       file >> I;
       std::getline(file, str);
 
-      dbg(OutputType::General, std::print("# INITIAL\n{}\n\n", I));
+      DBG(OutputType::General, std::print("# INITIAL\n{}\n\n", I));
     } else if (str == "# FINAL") {
       file >> F;
       std::getline(file, str);
 
-      dbg(OutputType::General, std::print("# FINAL\n{}\n\n", F));
+      DBG(OutputType::General, std::print("# FINAL\n{}\n\n", F));
     }
   }
 
@@ -209,8 +214,8 @@ std::unique_ptr<BuchiAutomaton> ReadBuchi(const std::string& filename, Transitio
 
   // Remove useless final states. If they're all final, don't bother.
   // if (F.count() != F.size()) {
-  //   dbg(OutputType::General, std::print("# Removing useless final states\n\n"));
-  //   BOOST_ASSERT(F.count() != 0);
+  //   DBG(OutputType::General, std::print("# Removing useless final
+  //   states\n\n")); BOOST_ASSERT(F.count() != 0);
   //   // TODO: remove useless final states
   // }
 
@@ -223,7 +228,7 @@ std::unique_ptr<BuchiAutomaton> ReadBuchi(const std::string& filename, Transitio
   BOOST_ASSERT(!I.empty());
   BOOST_ASSERT(!F.empty());
 
-  // dbg(OutputType::General), {
+  // DBG(OutputType::General), {
   //   std::print("# STATES      {}\n", states);
   //   std::print("# ALPHABET    {}\n", alphabet);
   //   std::print("# TRANSITIONS {}\n\n", transitions);
@@ -234,98 +239,90 @@ std::unique_ptr<BuchiAutomaton> ReadBuchi(const std::string& filename, Transitio
   B->initial_states = I;
   B->final_states = F;
 
-  dbg(OutputType::General, B->Print());
+  DBG(OutputType::General, B->Print());
 
   return B;
 }
 
 // Read two Büchi automata from a file and construct the product automaton
-void Intersection(const std::vector<std::string> &input) {
+void Intersection(const std::vector<std::string>& input) {
   TransitionMap map_A, map_B;
 
   auto A = ReadBuchi(input.front(), map_A);
   auto B = ReadBuchi(input.back(), map_B);
   auto output = Intersection(*A, *B);
 
-  dbg(OutputType::Quiet, output->Print());
+  DBG(OutputType::Quiet, output->Print());
 }
 
 // Read two Büchi automata from a file and construct the union automaton
-void DisjointUnion(const std::vector<std::string> &input) {
+void DisjointUnion(const std::vector<std::string>& input) {
   TransitionMap map_A, map_B;
 
   auto A = ReadBuchi(input.front(), map_A);
   auto B = ReadBuchi(input.back(), map_B);
   auto output = DisjointUnion(*A, *B);
 
-  dbg(OutputType::Quiet, output->Print());
+  DBG(OutputType::Quiet, output->Print());
 }
 
-void print_help(const char *name) {
+void print_help(const char* name) {
   std::print("Omega Version 1.9.0 2026/07/02\n");
-  std::print("Copyright (c) 2011-2026, Adrian Trejo Nuñez (atrejo@andrew.cmu.edu)\n\n");
+  std::print(
+      "Copyright (c) 2011-2026, Adrian Trejo Nuñez "
+      "(atrejo@andrew.cmu.edu)\n\n");
   std::print("usage: {} [options] file\n", name);
 }
 
-int main(int argc, char *argv[]) {
+int main(int argc, char* argv[]) {
   namespace opt = boost::program_options;
 
   opt::options_description desc("All Options");
   opt::variables_map var_map;
 
-  desc.add_options()
-    ("help,h", "Display This Information")
+  desc.add_options()("help,h", "Display This Information")
 
-    ("file,f",
-     opt::value<std::vector<std::string>>(),
-     "Input File Containing Description of an Automaton")
+      ("file,f", opt::value<std::vector<std::string>>(),
+       "Input File Containing Description of an Automaton")
 
-    ("classify",
-     opt::value<std::vector<std::string>>(),
-     "Input File Traces of ECAs")
+          ("classify", opt::value<std::vector<std::string>>(),
+           "Input File Traces of ECAs")
 
-    ("swap,s", "Swap Update and Create in Safra's Algorithm")
-    ("clean,c", "Clean Up Rabin Pairs")
-    ("minimize,m", "Minimize Rabin Automaton")
+              ("swap,s", "Swap Update and Create in Safra's Algorithm")(
+                  "clean,c", "Clean Up Rabin Pairs")("minimize,m",
+                                                     "Minimize Rabin Automaton")
 
-    ("product", "Product Construction of Büchi Automata")
-    ("union", "Union Construction of Büchi Automata")
+                  ("product", "Product Construction of Büchi Automata")(
+                      "union", "Union Construction of Büchi Automata")
 
-    ("canonical",
-     opt::value<int>()->notifier(&Canonical),
-     "Output Transition Table for Canonical DeBruijn Automaton")
-    ("run,r",
-     opt::value<int>(),
-     "Construct DeBruijn Elementary Cellular Automaton")
-    ("dfa",
-     opt::value<int>(),
-     "Construct Minimal DeBruijn Automaton")
-    ("tabulate",
-     "Output Classification Table of Elementary Cellular Automaton")
-    ("k",
-     opt::value<int>()->default_value(1),
-     "Parameter for Büchi Constructions")
-    ("pattern",
-     opt::value<std::string>(),
-     "Pattern to Avoid in Büchi Constructions")
+                      ("canonical", opt::value<int>()->notifier(&Canonical),
+                       "Output Transition Table for Canonical DeBruijn "
+                       "Automaton")(
+                          "run,r", opt::value<int>(),
+                          "Construct DeBruijn Elementary Cellular Automaton")(
+                          "dfa", opt::value<int>(),
+                          "Construct Minimal DeBruijn Automaton")(
+                          "tabulate",
+                          "Output Classification Table of Elementary Cellular "
+                          "Automaton")("k", opt::value<int>()->default_value(1),
+                                       "Parameter for Büchi Constructions")(
+                          "pattern", opt::value<std::string>(),
+                          "Pattern to Avoid in Büchi Constructions")
 
-    ("interactive,i",
-     "Interactive Testing")
-    ("test,t",
-     opt::value<std::string>(),
-     "Test Input from File")
+                          ("interactive,i", "Interactive Testing")(
+                              "test,t", opt::value<std::string>(),
+                              "Test Input from File")
 
-    ("outfile,o",
-     "Output to .aut File")
-    ("dot",
-     opt::value<std::string>(),
-     "Output To .dot File")
-    // ("threads",
-    //  opt::value<size_t>(&num_threads)->default_value(4),
-    //  "Number of Threads to Execute Concurrently")
-    ("verbose,v",
-     opt::value<int>(&verbose)->default_value(std::to_underlying(OutputType::General)),
-     "Verbosity Level\n  0: Outfile\n  1: Quiet\n  2: General\n  3: Debug");
+                              ("outfile,o", "Output to .aut File")(
+                                  "dot", opt::value<std::string>(),
+                                  "Output To .dot File")
+      // ("threads",
+      //  opt::value<size_t>(&num_threads)->default_value(4),
+      //  "Number of Threads to Execute Concurrently")
+      ("verbose,v",
+       opt::value<int>(&verbose)->default_value(
+           std::to_underlying(OutputType::General)),
+       "Verbosity Level\n  0: Outfile\n  1: Quiet\n  2: General\n  3: Debug");
 
   // Allow user to type:
   //   > ./driver file.aut
@@ -365,8 +362,8 @@ int main(int argc, char *argv[]) {
 
   std::vector<std::string> patterns;
   if (var_map.count("pattern")) {
-    boost::split(
-        patterns, var_map["pattern"].as<std::string>(), boost::is_any_of(","));
+    boost::split(patterns, var_map["pattern"].as<std::string>(),
+                 boost::is_any_of(","));
   }
 
   // Buchi transition function may be non-deterministic, so allow for multiple
@@ -414,7 +411,7 @@ int main(int argc, char *argv[]) {
   opts.SwapUpdateCreate = var_map.count("swap");
   auto R = B->Determinize(map, opts);
 
-  dbg(OutputType::Quiet, R->Print());
+  DBG(OutputType::Quiet, R->Print());
 
   if (var_map.count("clean")) {
     R->Clean();
