@@ -1,15 +1,14 @@
 #pragma once
 
-#include <cstdint>
-#include <list>
+#include <boost/dynamic_bitset.hpp>
+#include <ostream>
 #include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
-#include <boost/dynamic_bitset.hpp>
-
 #include "Automaton.h"
+#include "Util.h"
 
 namespace omega {
 
@@ -25,9 +24,9 @@ struct RabinPair {
   RabinPair() = default;
   explicit RabinPair(size_type num_bits) : left(num_bits), right(num_bits) {}
   RabinPair(boost::dynamic_bitset<> l, boost::dynamic_bitset<> r)
-    : left(std::move(l)), right(std::move(r)) {}
+      : left(std::move(l)), right(std::move(r)) {}
   RabinPair(std::string l, std::string r)
-    : left(std::move(l)), right(std::move(r)) {}
+      : left(std::move(l)), right(std::move(r)) {}
 
   void Reset() {
     left.reset();
@@ -66,4 +65,4 @@ public:
   void Print() const;
 };
 
-} // namespace omega
+}  // namespace omega

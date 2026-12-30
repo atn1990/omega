@@ -1,12 +1,7 @@
 #define BOOST_TEST_MODULE OmegaTest
 
+#include <boost/dynamic_bitset.hpp>
 #include <boost/test/included/unit_test.hpp>
-
-#include "BuchiAutomaton.h"
-#include "ECA.h"
-#include "RabinAutomaton.h"
-#include "Util.h"
-
 #include <cstdlib>
 #include <format>
 #include <functional>
@@ -17,8 +12,13 @@
 #include <tuple>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
-#include <boost/dynamic_bitset.hpp>
+#include "Automaton.h"
+#include "BuchiAutomaton.h"
+#include "ECA.h"
+#include "RabinAutomaton.h"
+#include "Util.h"
 
 using namespace omega;
 
@@ -38,8 +38,8 @@ struct GlobalFixture {
     for (auto i = 1; i < suite.argc; i++) {
       std::string arg = suite.argv[i];
       if (arg == flag) {
-        if (i+1 < suite.argc) {
-          const char* value = suite.argv[i+1];
+        if (i + 1 < suite.argc) {
+          const char* value = suite.argv[i + 1];
           char* end = nullptr;
           const auto v = std::strtol(value, &end, 10);
           if (end != value && *end == '\0') {
@@ -70,10 +70,10 @@ BOOST_AUTO_TEST_CASE(DeterminizeTest1) {
 
   // Accepts strings with a finite number of 1s followed by infinitely many 0s
   TransitionMap m = {
-    {{0, 0}, 0},
-    {{0, 1}, 0},
-    {{0, 0}, 1},
-    {{1, 0}, 1},
+      {{0, 0}, 0},
+      {{0, 1}, 0},
+      {{0, 0}, 1},
+      {{1, 0}, 1},
   };
 
   B.initial_states = make_bitset("01");
@@ -87,19 +87,21 @@ BOOST_AUTO_TEST_CASE(DeterminizeTest1) {
   BOOST_CHECK_EQUAL(R->num_vertices, 2);
   BOOST_CHECK_EQUAL(R->num_edges, 4);
 
-  auto col = { RabinPair("01", "10") };
-  BOOST_CHECK_EQUAL_COLLECTIONS(R->pairs.begin(), R->pairs.end(), col.begin(), col.end());
+  auto col = {RabinPair("01", "10")};
+  BOOST_CHECK_EQUAL_COLLECTIONS(R->pairs.begin(), R->pairs.end(), col.begin(),
+                                col.end());
 }
 
 BOOST_AUTO_TEST_CASE(DeterminizeTest2) {
   BuchiAutomaton B(2, 2);
 
-  // Accepts strings with a finite number of 1s (at least 1) followed by infinitely many 0s
+  // Accepts strings with a finite number of 1s (at least 1) followed by
+  // infinitely many 0s
   TransitionMap m = {
-    {{0, 0}, 0},
-    {{0, 1}, 0},
-    {{0, 1}, 1},
-    {{1, 0}, 1},
+      {{0, 0}, 0},
+      {{0, 1}, 0},
+      {{0, 1}, 1},
+      {{1, 0}, 1},
   };
 
   B.initial_states = make_bitset("01");
@@ -113,22 +115,19 @@ BOOST_AUTO_TEST_CASE(DeterminizeTest2) {
   BOOST_CHECK_EQUAL(R->num_vertices, 3);
   BOOST_CHECK_EQUAL(R->num_edges, 6);
 
-  auto col = { RabinPair("101", "010"), RabinPair("011", "100") };
-  BOOST_CHECK_EQUAL_COLLECTIONS(R->pairs.begin(), R->pairs.end(), col.begin(), col.end());
+  auto col = {RabinPair("101", "010"), RabinPair("011", "100")};
+  BOOST_CHECK_EQUAL_COLLECTIONS(R->pairs.begin(), R->pairs.end(), col.begin(),
+                                col.end());
 }
 
 BOOST_AUTO_TEST_CASE(DeterminizeTest3) {
   BuchiAutomaton B(3, 2);
 
-  // Accepts strings where every occurrence of the symbol 2 is followed, later in the word, by at least one 0
+  // Accepts strings where every occurrence of the symbol 2 is followed, later
+  // in the word, by at least one 0
   TransitionMap m = {
-    {{0, 0}, 0},
-    {{0, 1}, 0},
-    {{0, 1}, 1},
-    {{0, 2}, 1},
-    {{1, 0}, 0},
-    {{1, 1}, 1},
-    {{1, 2}, 1},
+      {{0, 0}, 0}, {{0, 1}, 0}, {{0, 1}, 1}, {{0, 2}, 1},
+      {{1, 0}, 0}, {{1, 1}, 1}, {{1, 2}, 1},
   };
 
   B.initial_states = make_bitset("01");
@@ -145,8 +144,9 @@ BOOST_AUTO_TEST_CASE(DeterminizeTest3) {
   BOOST_CHECK_EQUAL(R->num_vertices, 4);
   BOOST_CHECK_EQUAL(R->num_edges, 12);
 
-  auto col = { RabinPair("0000", "0011") };
-  BOOST_CHECK_EQUAL_COLLECTIONS(R->pairs.begin(), R->pairs.end(), col.begin(), col.end());
+  auto col = {RabinPair("0000", "0011")};
+  BOOST_CHECK_EQUAL_COLLECTIONS(R->pairs.begin(), R->pairs.end(), col.begin(),
+                                col.end());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
@@ -169,10 +169,10 @@ BOOST_AUTO_TEST_SUITE(DeterminizeInvariants)
 BOOST_AUTO_TEST_CASE(DeterminizeIsReproducible) {
   BuchiAutomaton B(2, 2);
   TransitionMap m = {
-    {{0, 0}, 0},
-    {{0, 1}, 0},
-    {{0, 1}, 1},
-    {{1, 0}, 1},
+      {{0, 0}, 0},
+      {{0, 1}, 0},
+      {{0, 1}, 1},
+      {{1, 0}, 1},
   };
   B.initial_states = make_bitset("01");
   B.final_states = make_bitset("10");
@@ -188,9 +188,8 @@ BOOST_AUTO_TEST_CASE(DeterminizeIsReproducible) {
 
   BOOST_TEST(R1->num_vertices == R2->num_vertices);
   BOOST_TEST(R1->num_edges == R2->num_edges);
-  BOOST_CHECK_EQUAL_COLLECTIONS(
-      R1->pairs.begin(), R1->pairs.end(),
-      R2->pairs.begin(), R2->pairs.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(R1->pairs.begin(), R1->pairs.end(),
+                                R2->pairs.begin(), R2->pairs.end());
 }
 
 // Every RabinPair produced by Determinize must have left/right bitsets
@@ -200,10 +199,10 @@ BOOST_AUTO_TEST_CASE(DeterminizeIsReproducible) {
 BOOST_AUTO_TEST_CASE(DeterminizePairsHaveUniformWidth) {
   BuchiAutomaton B(2, 2);
   TransitionMap m = {
-    {{0, 0}, 0},
-    {{0, 1}, 0},
-    {{0, 1}, 1},
-    {{1, 0}, 1},
+      {{0, 0}, 0},
+      {{0, 1}, 0},
+      {{0, 1}, 1},
+      {{1, 0}, 1},
   };
   B.initial_states = make_bitset("01");
   B.final_states = make_bitset("10");
@@ -226,13 +225,8 @@ BOOST_AUTO_TEST_CASE(DeterminizePairsHaveUniformWidth) {
 BOOST_AUTO_TEST_CASE(MinimizeIsIdempotent) {
   BuchiAutomaton B(3, 2);
   TransitionMap m = {
-    {{0, 0}, 0},
-    {{0, 1}, 0},
-    {{0, 1}, 1},
-    {{0, 2}, 1},
-    {{1, 0}, 0},
-    {{1, 1}, 1},
-    {{1, 2}, 1},
+      {{0, 0}, 0}, {{0, 1}, 0}, {{0, 1}, 1}, {{0, 2}, 1},
+      {{1, 0}, 0}, {{1, 1}, 1}, {{1, 2}, 1},
   };
   B.initial_states = make_bitset("01");
   B.final_states = make_bitset("01");
@@ -251,7 +245,8 @@ BOOST_AUTO_TEST_CASE(MinimizeIsIdempotent) {
 
   BOOST_TEST(R->num_vertices == v);
   BOOST_TEST(R->num_edges == e);
-  BOOST_CHECK_EQUAL_COLLECTIONS(R->pairs.begin(), R->pairs.end(), pairs.begin(), pairs.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(R->pairs.begin(), R->pairs.end(), pairs.begin(),
+                                pairs.end());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
@@ -273,7 +268,7 @@ BOOST_AUTO_TEST_SUITE(EmptyTests)
 BOOST_AUTO_TEST_CASE(NoFinalStatesIsEmpty) {
   BuchiAutomaton B(2, 1);
   TransitionMap m = {
-    {{0, 0}, 0},
+      {{0, 0}, 0},
   };
   B.initial_states = make_bitset("1");
   B.final_states = make_bitset("0");
@@ -288,7 +283,7 @@ BOOST_AUTO_TEST_CASE(NoFinalStatesIsEmpty) {
 BOOST_AUTO_TEST_CASE(FinalSelfLoopIsNonEmpty) {
   BuchiAutomaton B(2, 1);
   TransitionMap m = {
-    {{0, 0}, 0},
+      {{0, 0}, 0},
   };
   B.initial_states = make_bitset("1");
   B.final_states = make_bitset("1");
@@ -303,7 +298,7 @@ BOOST_AUTO_TEST_CASE(FinalSelfLoopIsNonEmpty) {
 BOOST_AUTO_TEST_CASE(FinalWithoutCycleIsEmpty) {
   BuchiAutomaton B(2, 2);
   TransitionMap m = {
-    {{0, 0}, 1},
+      {{0, 0}, 1},
   };
   B.initial_states = make_bitset("01");
   B.final_states = make_bitset("10");
@@ -317,9 +312,9 @@ BOOST_AUTO_TEST_CASE(FinalWithoutCycleIsEmpty) {
 BOOST_AUTO_TEST_CASE(ReachableFinalCycleIsNonEmpty) {
   BuchiAutomaton B(2, 3);
   TransitionMap m = {
-    {{0, 0}, 1},
-    {{1, 0}, 2},
-    {{2, 0}, 1},
+      {{0, 0}, 1},
+      {{1, 0}, 2},
+      {{2, 0}, 1},
   };
   B.initial_states = make_bitset("001");
   B.final_states = make_bitset("100");
@@ -334,8 +329,8 @@ BOOST_AUTO_TEST_CASE(ReachableFinalCycleIsNonEmpty) {
 BOOST_AUTO_TEST_CASE(UnreachableFinalCycleIsEmpty) {
   BuchiAutomaton B(2, 3);
   TransitionMap m = {
-    {{1, 0}, 2},
-    {{2, 0}, 1},
+      {{1, 0}, 2},
+      {{2, 0}, 1},
   };
   B.initial_states = make_bitset("001");
   B.final_states = make_bitset("100");
@@ -350,9 +345,9 @@ BOOST_AUTO_TEST_CASE(UnreachableFinalCycleIsEmpty) {
 BOOST_AUTO_TEST_CASE(MultipleInitialStatesReachableIsNonEmpty) {
   BuchiAutomaton B(2, 4);
   TransitionMap m = {
-    {{1, 0}, 2},
-    {{2, 0}, 3},
-    {{3, 0}, 2},
+      {{1, 0}, 2},
+      {{2, 0}, 3},
+      {{3, 0}, 2},
   };
   B.initial_states = make_bitset("0011");
   B.final_states = make_bitset("1000");
@@ -366,8 +361,8 @@ BOOST_AUTO_TEST_CASE(MultipleInitialStatesReachableIsNonEmpty) {
 BOOST_AUTO_TEST_CASE(MultipleInitialStatesNoCycleIsEmpty) {
   BuchiAutomaton B(2, 4);
   TransitionMap m = {
-    {{0, 0}, 2},
-    {{1, 0}, 3},
+      {{0, 0}, 2},
+      {{1, 0}, 3},
   };
   B.initial_states = make_bitset("0011");
   B.final_states = make_bitset("1000");
@@ -382,9 +377,9 @@ BOOST_AUTO_TEST_CASE(MultipleInitialStatesNoCycleIsEmpty) {
 BOOST_AUTO_TEST_CASE(NonFinalCycleIsEmpty) {
   BuchiAutomaton B(2, 3);
   TransitionMap m = {
-    {{0, 0}, 1},
-    {{1, 0}, 2},
-    {{2, 0}, 1},
+      {{0, 0}, 1},
+      {{1, 0}, 2},
+      {{2, 0}, 1},
   };
   B.initial_states = make_bitset("001");
   B.final_states = make_bitset("001");
@@ -564,10 +559,10 @@ BOOST_AUTO_TEST_CASE(InjectiveSurjectiveTrivialRules) {
 // impossible -- therefore no fixed point exists
 BOOST_AUTO_TEST_CASE(CycleOneMatchesFixedPoint) {
   std::map<int_type, bool> expected = {
-    {  0, true},
-    { 51, false},
-    {204, true},
-    {255, true},
+      {0, true},
+      {51, false},
+      {204, true},
+      {255, true},
   };
 
   for (auto [rule, result] : expected) {
@@ -599,23 +594,16 @@ BOOST_AUTO_TEST_CASE(CycleOneMatchesFixedPoint) {
 BOOST_AUTO_TEST_CASE(InDegreeOneAndTwo) {
   // rule -> {expected InDegree(rule, 1), expected InDegree(rule, 2)}
   std::map<int_type, std::vector<bool>> expected = {
-    {  0, {false, false}},
-    {255, {false, false}},
-    {204, {true, false}},
-    { 51, {true, false}},
-    { 60, {true, false}},
-    {195, {true, false}},
-    {240, {true, false}},
-    {170, {false, true}},
-    {150, {false, true}},
-    { 90, {false, true}},
-    {105, {false, true}},
-    {154, {false, true}},
+      {0, {false, false}},  {255, {false, false}}, {204, {true, false}},
+      {51, {true, false}},  {60, {true, false}},   {195, {true, false}},
+      {240, {true, false}}, {170, {false, true}},  {150, {false, true}},
+      {90, {false, true}},  {105, {false, true}},  {154, {false, true}},
   };
 
   for (auto [rule, result] : expected) {
     for (auto k = 1; k <= 2; k++) {
-      BOOST_TEST(InDegree(rule, k) == result[k-1], std::format("InDegree({}, {})", rule, k));
+      BOOST_TEST(InDegree(rule, k) == result[k - 1],
+                 std::format("InDegree({}, {})", rule, k));
     }
   }
 }
@@ -645,29 +633,30 @@ BOOST_AUTO_TEST_CASE(InDegreeOneAndTwo) {
 // exactly three preimages.
 BOOST_AUTO_TEST_CASE(InDegreeThree) {
   std::map<int_type, bool> expected = {
-    // constant rules: only image has infinite in-degree
-    {  0, false},
-    {255, false},
-    // bijective rules: in-degree 1 everywhere
-    {204, false},
-    { 51, false},
-    { 60, false},
-    {195, false},
-    {240, false},
-    // two-to-one rules: in-degree 2 everywhere
-    {170, false},
-    { 90, false},
-    {150, false},
-    {105, false},
-    {154, false},
-    // non-uniform rules with a configuration of in-degree exactly 3
-    {  1, true},
-    {  2, true},
-    {  3, true},
+      // constant rules: only image has infinite in-degree
+      {0, false},
+      {255, false},
+      // bijective rules: in-degree 1 everywhere
+      {204, false},
+      {51, false},
+      {60, false},
+      {195, false},
+      {240, false},
+      // two-to-one rules: in-degree 2 everywhere
+      {170, false},
+      {90, false},
+      {150, false},
+      {105, false},
+      {154, false},
+      // non-uniform rules with a configuration of in-degree exactly 3
+      {1, true},
+      {2, true},
+      {3, true},
   };
 
   for (auto [rule, result] : expected) {
-    BOOST_TEST(InDegree(rule, 3) == result, std::format("InDegree({}, 3)", rule));
+    BOOST_TEST(InDegree(rule, 3) == result,
+               std::format("InDegree({}, 3)", rule));
   }
 }
 
@@ -694,24 +683,25 @@ BOOST_AUTO_TEST_CASE(InDegreeThree) {
 BOOST_AUTO_TEST_CASE(PredecessorUniformClasses) {
   // rule -> {Predecessor(rule, 1), Predecessor(rule, 2), Predecessor(rule, 3)}
   std::map<int_type, std::vector<bool>> expected = {
-    // constant rules: their only image is the excluded all-0 / all-1 config
-    {  0, {false, false, false}},
-    {255, {false, false, false}},
-    // bijective rules: in-degree 1 everywhere
-    {204, {true, false, false}},
-    { 51, {true, false, false}},
-    { 60, {true, false, false}},
-    {240, {true, false, false}},
-    // two-to-one rules: in-degree 2 everywhere
-    { 90, {true, true, false}},
-    {170, {true, true, false}},
-    {150, {true, true, false}},
-    {105, {true, true, false}},
+      // constant rules: their only image is the excluded all-0 / all-1 config
+      {0, {false, false, false}},
+      {255, {false, false, false}},
+      // bijective rules: in-degree 1 everywhere
+      {204, {true, false, false}},
+      {51, {true, false, false}},
+      {60, {true, false, false}},
+      {240, {true, false, false}},
+      // two-to-one rules: in-degree 2 everywhere
+      {90, {true, true, false}},
+      {170, {true, true, false}},
+      {150, {true, true, false}},
+      {105, {true, true, false}},
   };
 
   for (auto [rule, result] : expected) {
     for (auto k = 1; k <= 3; k++) {
-      BOOST_TEST(Predecessor(rule, k) == result[k-1], std::format("Predecessor({}, {})", rule, k));
+      BOOST_TEST(Predecessor(rule, k) == result[k - 1],
+                 std::format("Predecessor({}, {})", rule, k));
     }
   }
 }
@@ -727,7 +717,8 @@ BOOST_AUTO_TEST_CASE(PredecessorUniformClasses) {
 BOOST_AUTO_TEST_CASE(PredecessorNonUniform) {
   for (auto rule : {1, 2, 3, 110}) {
     for (auto k = 1; k <= 3; k++) {
-      BOOST_TEST(Predecessor(rule, k) == true, std::format("Predecessor({}, {})", rule, k));
+      BOOST_TEST(Predecessor(rule, k) == true,
+                 std::format("Predecessor({}, {})", rule, k));
     }
   }
 }
@@ -739,14 +730,16 @@ BOOST_AUTO_TEST_CASE(PredecessorMonotoneInK) {
   for (auto rule : {0, 204, 90, 110}) {
     for (auto k = 2; k <= 3; k++) {
       if (Predecessor(rule, k)) {
-        BOOST_TEST(Predecessor(rule, k-1) == true,
-                   std::format("Predecessor({}, {}) implies Predecessor({}, {})", rule, k, rule, k-1));
+        BOOST_TEST(
+            Predecessor(rule, k - 1) == true,
+            std::format("Predecessor({}, {}) implies Predecessor({}, {})", rule,
+                        k, rule, k - 1));
       }
     }
   }
 }
 
-BOOST_AUTO_TEST_CASE(ECATest1, * boost::unit_test::disabled()) {
+BOOST_AUTO_TEST_CASE(ECATest1, *boost::unit_test::disabled()) {
   Run(110, 1, {});
 }
 

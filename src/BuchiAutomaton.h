@@ -1,13 +1,12 @@
 #pragma once
 
-#include "Automaton.h"
-#include "RabinAutomaton.h"
-
-#include <cstdint>
+#include <boost/dynamic_bitset.hpp>
 #include <memory>
 #include <vector>
 
-#include <boost/dynamic_bitset.hpp>
+#include "Automaton.h"
+#include "RabinAutomaton.h"
+#include "Util.h"
 
 namespace omega {
 
@@ -32,28 +31,23 @@ public:
   void ProjectLabel();
 
   void Minimize();
-  void FindCycle(
-      graph_t::vertex_descriptor& s,
-      std::vector<int>& component,
-      std::vector<int_type>& path);
-  void FindPath(
-      std::vector<graph_t::vertex_descriptor>& pred,
-      graph_t::vertex_descriptor& v,
-      std::vector<int_type>& path);
+  void FindCycle(graph_t::vertex_descriptor& s, std::vector<int>& component,
+                 std::vector<int_type>& path);
+  void FindPath(std::vector<graph_t::vertex_descriptor>& pred,
+                graph_t::vertex_descriptor& v, std::vector<int_type>& path);
 
   std::unique_ptr<TransitionMap> Map() const;
 
   std::unique_ptr<RabinAutomaton> Determinize(
-      const TransitionMap& map,
-      DeterminizeOpts opts = DeterminizeOpts()) const;
+      const TransitionMap& map, DeterminizeOpts opts = DeterminizeOpts()) const;
   std::unique_ptr<BuchiAutomaton> RabinScott(const TransitionMap& map) const;
 
-  friend std::unique_ptr<BuchiAutomaton> Intersection(
-      const BuchiAutomaton& A, const BuchiAutomaton& B);
-  friend std::unique_ptr<BuchiAutomaton> DisjointUnion(
-      const BuchiAutomaton& A, const BuchiAutomaton& B);
+  friend std::unique_ptr<BuchiAutomaton> Intersection(const BuchiAutomaton& A,
+                                                      const BuchiAutomaton& B);
+  friend std::unique_ptr<BuchiAutomaton> DisjointUnion(const BuchiAutomaton& A,
+                                                       const BuchiAutomaton& B);
 
   void Print() const;
 };
 
-} // namespace omega
+}  // namespace omega

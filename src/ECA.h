@@ -3,11 +3,11 @@
 // <ECA.h>
 //   Functions for expressing properties about the elementary cellular automata
 
-#include "Util.h"
-
 #include <optional>
 #include <string>
 #include <vector>
+
+#include "Util.h"
 
 namespace omega {
 
@@ -30,4 +30,4 @@ bool Shift(int_type, int_type, ShiftType);
 bool InDegree(int_type, int_type);
 bool Predecessor(int_type, int_type);
 
-} // namespace omega
+}  // namespace omega
