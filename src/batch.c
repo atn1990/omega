@@ -46,7 +46,7 @@ int run(char* n, char* k) {
 }
 
 int main(int argc, char* argv[]) {
-  char c, n[4], k[3];
+  char c, n[4], k[4];
 
   while ((c = getopt(argc, argv, "k:t:n:")) != -1) {
     switch (c) {
